@@ -87,14 +87,14 @@ function ticketTexture(d, serial) {
   g.font = '500 26px "JetBrains Mono", monospace'; g.fillText('HANGTAG', 32, 64); g.textAlign = 'right'; g.fillText('№ ' + String(serial).padStart(3, '0'), W - 32, 64); g.textAlign = 'left';
   g.fillRect(32, 88, W - 64, 4);
   const t = TYPE[d.type] || String(d.type).toUpperCase().replace('_', ' ');
-  g.font = '800 80px "Bricolage Grotesque", sans-serif';
-  const tw = g.measureText(t).width, sz = Math.min(80, Math.floor(80 * (W - 64) / tw));
+  g.font = '800 88px "Bricolage Grotesque", sans-serif';
+  const tw = g.measureText(t).width, sz = Math.min(88, Math.floor(88 * (W - 64) / tw));
   g.font = `800 ${sz}px "Bricolage Grotesque", sans-serif`;
   let y = 176; g.fillText(t, 32, y);
-  g.font = '400 48px "Instrument Serif", serif'; g.fillStyle = INK; g.fillText(d.time || '', 32, y + 62);
-  g.fillStyle = INK; g.font = '500 38px "JetBrains Mono", monospace';
-  wrap(g, d.summary, 32, y + 150, W - 64, 52, 3);
-  g.font = '500 28px "JetBrains Mono", monospace'; g.fillStyle = '#2a2822'; g.fillText('BY ' + String(d.by || '').toUpperCase(), 32, H - 148);
+  g.font = '400 56px "Instrument Serif", serif'; g.fillStyle = INK; g.fillText(d.time || '', 32, y + 70);
+  g.fillStyle = INK; g.font = '500 46px "JetBrains Mono", monospace';
+  wrap(g, d.summary, 32, y + 156, W - 64, 62, 4);
+  g.font = '500 32px "JetBrains Mono", monospace'; g.fillStyle = INK; g.fillText('BY ' + String(d.by || '').toUpperCase(), 32, H - 148);
   if (d.flag) { g.fillStyle = INK; g.fillRect(32, H - 130, W - 64, 46); g.fillStyle = '#efe9db'; g.font = '500 24px "JetBrains Mono", monospace'; g.fillText(d.flag.toUpperCase().slice(0, 26), 44, H - 98); }
   g.fillStyle = INK;
   for (let x = 32, i = 0; x < W - 44; i++) { const w = 3 + ((i * 7 + serial) % 4); g.fillRect(x, H - 72, w, 40); x += w + 3 + ((i * 3) % 3); }
@@ -223,7 +223,7 @@ function place() {
   const p = pose.p, tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const Hs = narrow ? 3.7 : 3.05;                  // half-height of the view at the station pose
   const ly = 0.64, zs = Hs / tanH;                 // rail near the top, tickets end near mid-screen
-  const z = zs + (1 - p) * 9, y = THREE.MathUtils.lerp(4.6, ly + 0.15, p), look = THREE.MathUtils.lerp(2.2, ly, p);
+  const z = zs + (1 - p) * 5.5, y = THREE.MathUtils.lerp(4.6, ly + 0.15, p), look = THREE.MathUtils.lerp(2.2, ly, p);
   const sway = -3.6 * (1 - ss(0.82, 1, p)) * (narrow ? 0.45 : 1);
   camera.position.set(sway, y, z); camera.lookAt(sway * 0.35, look, 0);
 }
