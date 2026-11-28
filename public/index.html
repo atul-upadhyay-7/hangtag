@@ -2,126 +2,79 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0a0b0c">
-<title>Kitchen records by voice</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06120e">
+<title>Voice Log</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<canvas id="sand" aria-hidden="true"></canvas>
-<div class="cur-dot" id="curDot"></div><div class="cur-ring" id="curRing"></div>
+<body data-pane="talk">
+<div class="app">
 
-<div class="island" id="island" data-s="idle" role="status" aria-live="polite">
-  <span class="i-ico"><i></i><i></i><i></i><i></i></span>
-  <span class="i-txt" id="islandText">Ready</span>
+  <header class="bar">
+    <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b id="brandName">Voice Log</b></div>
+    <div class="shift"><span id="dateLine">Today</span><div class="pill-ring" id="miniRing" style="--p:0"><em id="miniNum">0/3</em></div></div>
+  </header>
+
+  <nav class="rail" aria-label="Sections">
+    <button data-go="talk" class="on"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg><span>Talk</span></button>
+    <button data-go="ledger"><svg viewBox="0 0 24 24"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2zM8 9h8M8 13h6"/></svg><span>Ledger</span><i class="cnt" id="ledgerCnt" hidden>0</i></button>
+    <button data-go="report"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Report</span></button>
+  </nav>
+
+  <!-- LEFT: the shift. Tapping a task is the fastest way to log it. -->
+  <section class="pane shiftpane" data-pane-id="report">
+    <h2 class="lab">Shift</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="gauges">
+      <div class="ring" id="ring" style="--p:0"><div><b id="gNum">0</b><span>of <em id="gTot">3</em> required</span></div></div>
+      <div class="thermo"><div class="tube"><i id="tubeFill"></i><u id="tubeLimit"></u></div><div><b id="tubeVal">-</b><span>last fridge reading</span></div></div>
+    </div>
+    <div class="shares" id="shares"></div>
+    <h2 class="lab">Daily report</h2>
+    <div class="settings">
+      <label>Date<input id="datePick" type="date"></label>
+      <label>Fridge max<input id="limit" type="number" step="1"></label>
+      <label>Freezer max<input id="limitFz" type="number" step="1"></label>
+      <label>Cooked min<input id="limitCk" type="number" step="1"></label>
+    </div>
+    <div class="row2"><button class="btn" id="saveLimit">Save limits</button><a class="btn solid" id="pdf" href="/api/report.pdf">Download PDF</a></div>
+    <p class="fine">Voice Log helps a kitchen keep a daily record. It does not certify food safety and is not approved by FSSAI. Limits are set by your manager.</p>
+  </section>
+
+  <!-- CENTRE: the stage. One big thing to do. -->
+  <section class="pane stagepane" data-pane-id="talk">
+    <div class="stage" id="stage" data-s="idle">
+      <div class="orb-wrap">
+        <canvas id="wave" width="640" height="640"></canvas>
+        <button class="orb" id="mic" aria-label="Talk"><span class="r1"></span><span class="r2"></span><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
+      </div>
+      <div class="status" id="status"><i></i><span id="statusText">Tap and speak</span></div>
+      <p class="heard" id="heard">Say what happened. Hindi, Hinglish or English.</p>
+      <p class="reply" id="reply"></p>
+      <div class="typed"><input id="typed" placeholder="or type it" autocomplete="off"><button class="btn solid" id="send">Send</button></div>
+      <div class="ctl"><label>Name<input id="by" value="Cook"></label><label>Language<select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select></label></div>
+      <p class="fine" id="support"></p>
+    </div>
+
+    <div class="deck" id="deck" hidden>
+      <div class="deck-head"><b id="deckTitle">Check these</b><button class="x" id="no">Discard</button></div>
+      <div class="cards" id="cards"></div>
+      <button class="confirm" id="yes"><span>Save</span><b id="yesN">3</b><span>records</span></button>
+    </div>
+  </section>
+
+  <!-- RIGHT: the ledger, a timeline. -->
+  <section class="pane ledgerpane" data-pane-id="ledger">
+    <h2 class="lab">Ledger <span id="ledgerSub"></span></h2>
+    <ol class="timeline" id="timeline"></ol>
+  </section>
 </div>
 
-<header class="top">
-  <a class="brand" href="#/log"><span class="sticker">&#9679;</span><span id="brandName">&nbsp;</span></a>
-  <nav class="tabs" id="tabs">
-    <a href="#/log" data-p="log">Log</a>
-    <a href="#/today" data-p="today">Today</a>
-    <a href="#/about" data-p="about">How</a>
-  </nav>
-</header>
-
-<div class="marq" aria-hidden="true"><div class="marq-in" id="marq"></div></div>
-
-<main>
-<!-- LOG -->
-<section class="page" id="p-log">
-  <div class="sun" aria-hidden="true"><span></span></div>
-  <h1 class="mega"><span class="ln">Say it once.</span><span class="ln ink">It is on the</span><span class="ln">record.</span></h1>
-  <p class="lede">Cook speaks. Hindi, Hinglish or English. We write the slip, read it back, and print it once it's right.</p>
-
-  <div class="floor">
-    <div class="intercom">
-      <div class="ic-top"><b>INTERCOM</b><span class="led" id="led"></span></div>
-      <div class="chat" id="chat" aria-live="polite">
-        <div class="msg bot">Press the mic and say what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
-      </div>
-      <div class="confirm" id="confirmRow" hidden>
-        <button id="yes" class="btn mint">Yes, save it</button>
-        <button id="no" class="btn ghost">No, cancel</button>
-      </div>
-      <div class="controls">
-        <button id="mic" class="mic" aria-label="Press to speak"><span class="ring"></span>
-          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-        <div class="field"><input id="typed" placeholder="or type it" autocomplete="off"><button id="send" class="btn ghost">Send</button></div>
-      </div>
-      <div class="meta">
-        <label>Name <input id="by" value="Cook" maxlength="40"></label>
-        <label>Language <select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select></label>
-      </div>
-      <p class="note" id="support"></p>
-    </div>
-
-    <div class="printer">
-      <div class="pr-body"><span>PRINTER</span><i class="pr-led"></i></div>
-      <div class="pr-slot"></div>
-      <div class="paper" id="paper"><p class="paper-empty" id="paperEmpty">Slips print here.<br>Pull one down to tear it off.</p></div>
-    </div>
-  </div>
-
-  <div class="trace" id="trace">
-    <div class="tr-head"><b>TRACE</b><span>how your sentence became a record</span></div>
-    <ol class="tr-steps" id="trSteps">
-      <li data-k="heard"><i>1</i>Heard</li>
-      <li data-k="understood"><i>2</i>Understood</li>
-      <li data-k="complete"><i>3</i>Complete?</li>
-      <li data-k="readback"><i>4</i>Read back</li>
-      <li data-k="saved"><i>5</i>Printed</li>
-    </ol>
-    <table class="tr-tab"><tbody id="trRows"><tr><td colspan="2" class="dim">Say or type something to watch it get parsed.</td></tr></tbody></table>
-  </div>
-</section>
-
-<!-- TODAY -->
-<section class="page" id="p-today" hidden>
-  <h1 class="mega small"><span class="ln">Today's</span><span class="ln ink">checks.</span></h1>
-  <p class="lede" id="dateLine"></p>
-
-  <div class="gauges">
-    <div class="g-ring" id="gRing"><div class="g-in"><b id="gNum">0</b><span>of <em id="gTot">0</em> required<br>checks done</span></div></div>
-    <div class="g-tube">
-      <div class="tube"><div class="fill" id="tubeFill"></div><div class="limit" id="tubeLimit"><span>limit</span></div></div>
-      <div class="tube-lbl"><b id="tubeVal">&mdash;</b><span>last fridge<br>reading</span></div>
-    </div>
-    <ul class="stamps" id="stamps"></ul>
-  </div>
-
-  <div class="shares" id="shares"></div>
-
-  <div class="bar">
-    <label>Date <input id="datePick" type="date"></label>
-    <label>Fridge max <input id="limit" type="number" step="1"> &deg;C</label>
-    <label>Freezer max <input id="limitFz" type="number" step="1"> &deg;C</label>
-    <label>Cooked min <input id="limitCk" type="number" step="1"> &deg;C</label>
-    <button id="saveLimit" class="btn ghost">Save limits</button>
-    <a id="pdf" class="btn ink" href="/api/report.pdf">Download daily PDF</a>
-  </div>
-
-  <h2 class="h2">Ticket rail</h2>
-  <div class="rail"><div class="rail-bar"></div><div class="tickets" id="tickets"></div></div>
-</section>
-
-<!-- ABOUT -->
-<section class="page" id="p-about" hidden>
-  <h1 class="mega small"><span class="ln">How it</span><span class="ln ink">works.</span></h1>
-  <ol class="how">
-    <li><b>Speak.</b> Your browser turns your voice into text. Hindi, Hinglish or English.</li>
-    <li><b>Parse.</b> A local rule-based parser finds the delivery, fridge reading or cleaning. No server AI, no API key.</li>
-    <li><b>Ask.</b> Missing a number? It asks for just that.</li>
-    <li><b>Read back.</b> The numbers are read aloud. Say yes and the slip prints.</li>
-    <li><b>Manager sees the day.</b> Done and missed checks, the fridge gauge, a ticket rail and a PDF.</li>
-  </ol>
-  <p class="fine">Voice needs Chrome or Edge, a microphone and internet. Typing always works. This is a record keeping aid. It does not certify food safety and is not approved by FSSAI.</p>
-</section>
-</main>
-
-<nav class="dock" id="dock">
-  <a href="#/log" data-p="log">Log</a><a href="#/today" data-p="today">Today</a><a href="#/about" data-p="about">How</a>
-</nav>
+<!-- quick-log sheet -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-bg" id="sheetBg"></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
