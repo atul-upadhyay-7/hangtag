@@ -130,3 +130,105 @@ $('saveLimit').onclick = async () => {
 
 fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME + ' · ' + c.TAGLINE.toLowerCase(); });
 route();
+
+// ---- motion layer: ember field, cursor, word reveal, tilt ----
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fine = matchMedia('(pointer:fine)').matches;
+const mouse = { x: -999, y: -999 };
+
+// word-by-word headline reveal
+document.querySelectorAll('h1').forEach((h) => {
+  if (reduce) return;
+  let i = 0;
+  const walk = (node) => {
+    [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((w) => {
+          if (!w.trim()) { frag.appendChild(document.createTextNode(w)); return; }
+          const s = document.createElement('span');
+          s.className = 'word'; s.textContent = w; s.style.animationDelay = (i++ * 70 + 100) + 'ms';
+          frag.appendChild(s);
+        });
+        node.replaceChild(frag, n);
+      } else if (n.nodeType === 1 && n.tagName !== 'BR') walk(n);
+    });
+  };
+  walk(h);
+});
+
+// ember particles: rise, sway, flicker, drift away from the pointer
+(function ember() {
+  const cv = $('fx');
+  if (!cv || reduce) return;
+  const ctx = cv.getContext('2d');
+  let W, H, dpr, parts = [];
+  const make = (fresh) => ({
+    x: Math.random() * W, y: fresh ? Math.random() * H : H + 10,
+    r: Math.random() * 2.2 + .6, v: Math.random() * .5 + .25,
+    ph: Math.random() * 6.28, sw: Math.random() * .6 + .2, hue: Math.random() * 30 + 8,
+  });
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = W < 640 ? 38 : 80;
+    parts = Array.from({ length: n }, () => make(true));
+  }
+  size(); addEventListener('resize', size);
+  let t = 0, running = true;
+  document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) loop(); });
+  function loop() {
+    if (!running) return;
+    t += .016;
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of parts) {
+      p.y -= p.v; p.x += Math.sin(t * p.sw + p.ph) * .35;
+      const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
+      if (d2 < 14000) { const f = (1 - d2 / 14000) * 2.2, d = Math.sqrt(d2) || 1; p.x += dx / d * f; p.y += dy / d * f; }
+      if (p.y < -10) Object.assign(p, make(false), { x: Math.random() * W });
+      const life = Math.max(0, Math.min(1, p.y / H));
+      const a = (.25 + .55 * Math.abs(Math.sin(t * 2 + p.ph))) * (.3 + life * .7);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 5);
+      g.addColorStop(0, `hsla(${p.hue},95%,62%,${a})`); g.addColorStop(1, `hsla(${p.hue},95%,50%,0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 5, 0, 6.28); ctx.fill();
+    }
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+
+// cursor dot + ring (mouse only), grows over buttons and links
+if (fine && !reduce) {
+  document.body.classList.add('cur');
+  const dot = $('curDot'), ring = $('curRing');
+  let rx = 0, ry = 0;
+  addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    dot.style.transform = `translate(${e.clientX}px,${e.clientY}px)`;
+    ring.classList.toggle('big', !!e.target.closest('button,a,input,select,.check,.slip'));
+  });
+  (function follow() {
+    rx += (mouse.x - rx) * .18; ry += (mouse.y - ry) * .18;
+    ring.style.transform = `translate(${rx}px,${ry}px)`;
+    requestAnimationFrame(follow);
+  })();
+}
+
+// 3D tilt on cards and slips
+document.addEventListener('mousemove', (e) => {
+  if (reduce || !fine) return;
+  const el = e.target.closest && e.target.closest('.check,.slip');
+  document.querySelectorAll('.tilting').forEach((n) => { if (n !== el) { n.style.transform = ''; n.classList.remove('tilting'); } });
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+  el.classList.add('tilting', 'tilt');
+  el.style.transform = `perspective(600px) rotateX(${-py * 8}deg) rotateY(${px * 10}deg) translateY(-3px)`;
+});
+
+// waveform bars while listening
+new MutationObserver(() => $('wave').classList.toggle('on', $('mic').classList.contains('rec')))
+  .observe($('mic'), { attributes: true, attributeFilter: ['class'] });
