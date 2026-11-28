@@ -1,0 +1,14 @@
+services:
+  voicelog:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PORT=3000
+    volumes:
+      - voicelog-data:/app/data
+volumes:
+  voicelog-data:

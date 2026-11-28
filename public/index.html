@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c1917">
+<title>Voice Log · kitchen records by voice</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="glow g1"></div><div class="glow g2"></div>
+<header class="top">
+  <a class="brand" href="#/log"><span class="dot"></span>Voice Log</a>
+  <nav class="tabs" id="tabs">
+    <a href="#/log" data-p="log">Log</a>
+    <a href="#/today" data-p="today">Today</a>
+    <a href="#/about" data-p="about">About</a>
+  </nav>
+</header>
+
+<main>
+<!-- PAGE: LOG -->
+<section class="page" id="p-log">
+  <div class="hero">
+    <p class="kicker">For the cook</p>
+    <h1>Say it once.<br>It is on the record.</h1>
+    <p class="sub">Milk came, fridge reading, floor cleaned. Speak in Hindi, Hinglish or English. We write it down and read it back.</p>
+  </div>
+
+  <div class="console">
+    <div class="chat" id="chat" aria-live="polite">
+      <div class="msg bot">Tap the mic and tell me what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
+    </div>
+    <div class="confirm" id="confirmRow" hidden>
+      <button id="yes" class="solid">Yes, save it</button>
+      <button id="no" class="line">No, cancel</button>
+    </div>
+    <div class="controls">
+      <button id="mic" class="mic" aria-label="Tap to speak"><span class="ring"></span><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <div class="field">
+        <input id="typed" placeholder="or type it here" autocomplete="off">
+        <button id="send" class="line">Send</button>
+      </div>
+    </div>
+    <div class="meta">
+      <label>Name <input id="by" value="Cook" maxlength="40"></label>
+      <label>Speak in
+        <select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select>
+      </label>
+    </div>
+    <p class="note" id="support"></p>
+  </div>
+</section>
+
+<!-- PAGE: TODAY -->
+<section class="page" id="p-today" hidden>
+  <div class="hero">
+    <p class="kicker">For the manager</p>
+    <h1>Today's checks</h1>
+    <p class="sub" id="dateLine"></p>
+  </div>
+  <div class="checks" id="checks"></div>
+
+  <div class="bar">
+    <label>Fridge limit <input id="limit" type="number" step="1"> &deg;C <span class="note">you set this</span></label>
+    <button id="saveLimit" class="line">Save</button>
+    <a id="pdf" class="solid" href="/api/report.pdf">Download daily PDF</a>
+  </div>
+
+  <h2 class="h2">Records</h2>
+  <div class="slips" id="slips"></div>
+</section>
+
+<!-- PAGE: ABOUT -->
+<section class="page" id="p-about" hidden>
+  <div class="hero">
+    <p class="kicker">How it works</p>
+    <h1>Built for a busy kitchen</h1>
+  </div>
+  <ol class="steps">
+    <li><b>Speak.</b> The cook talks in their own language. Browser speech recognition turns it into text.</li>
+    <li><b>We write the record.</b> A local parser picks out the delivery, fridge reading or cleaning. Nothing leaves the server and no API key is used.</li>
+    <li><b>We ask if something is missing.</b> No temperature given? It asks for it.</li>
+    <li><b>Read back, then confirm.</b> The numbers are read aloud. The cook says yes and it is saved.</li>
+    <li><b>The manager sees the day.</b> Which checks are done, which are missed, and a PDF to download.</li>
+  </ol>
+  <div class="fine">
+    <p>Voice input needs Chrome or Edge, a microphone and internet. If it fails, typing works the same way.</p>
+    <p>This is a record keeping aid. It does not certify food safety and is not approved by FSSAI.</p>
+  </div>
+</section>
+</main>
+
+<nav class="dock" id="dock">
+  <a href="#/log" data-p="log">Log</a>
+  <a href="#/today" data-p="today">Today</a>
+  <a href="#/about" data-p="about">About</a>
+</nav>
+<script src="app.js"></script>
+</body>
+</html>
