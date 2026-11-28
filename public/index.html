@@ -3,78 +3,100 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#06120e">
+<meta name="theme-color" content="#090a09">
 <title>Voice Log</title>
+<link rel="stylesheet" href="vendor/fonts.css">
 <link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
-<body data-pane="talk">
-<div class="app">
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
 
-  <header class="bar">
-    <div class="brand"><span class="mark"><i></i><i></i><i></i></span><b id="brandName">Voice Log</b></div>
-    <div class="shift"><span id="dateLine">Today</span><div class="pill-ring" id="miniRing" style="--p:0"><em id="miniNum">0/3</em></div></div>
-  </header>
+<header class="hdr">
+  <a class="word" href="#top" id="brandName">Voice Log</a>
+  <nav><a href="#station" data-nav="station">Station</a><a href="#report" data-nav="report">Report</a><button id="replay" type="button">Intro</button></nav>
+</header>
 
-  <nav class="rail" aria-label="Sections">
-    <button data-go="talk" class="on"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg><span>Talk</span></button>
-    <button data-go="ledger"><svg viewBox="0 0 24 24"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2zM8 9h8M8 13h6"/></svg><span>Ledger</span><i class="cnt" id="ledgerCnt" hidden>0</i></button>
-    <button data-go="report"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Report</span></button>
-  </nav>
-
-  <!-- LEFT: the shift. Tapping a task is the fastest way to log it. -->
-  <section class="pane shiftpane" data-pane-id="report">
-    <h2 class="lab">Shift</h2>
-    <div class="tiles" id="tiles"></div>
-    <div class="gauges">
-      <div class="ring" id="ring" style="--p:0"><div><b id="gNum">0</b><span>of <em id="gTot">3</em> required</span></div></div>
-      <div class="thermo"><div class="tube"><i id="tubeFill"></i><u id="tubeLimit"></u></div><div><b id="tubeVal">-</b><span>last fridge reading</span></div></div>
+<main id="top">
+  <!-- 1. story: scroll-driven, pinned -->
+  <section id="story">
+    <div class="pin">
+      <div class="idx"><span id="idxNum">01</span><i><b id="idxBar"></b></i><span>04</span></div>
+      <div class="beats">
+        <article class="beat" data-b="0"><h1>Say it.</h1><p>Hindi. Hinglish. English.<br>The way you already talk on the line.</p></article>
+        <article class="beat" data-b="1"><h1>We write<br>it down.</h1><p class="ex">“<mark>milk</mark> <mark>10</mark> <mark>packets</mark> aaya, <mark>fridge</mark> <mark>3</mark> degree”</p><p>One sentence can hold several records. The app asks only for what is missing.</p></article>
+        <article class="beat" data-b="2"><h1>You hear<br>it back.</h1><p>Numbers are read out loud. Nothing is saved until you say yes.</p></article>
+        <article class="beat" data-b="3"><h1>It hangs<br>on the pass.</h1><p>Every check becomes a ticket on the rail. The manager gets the day as one PDF.</p></article>
+      </div>
+      <div class="cue" id="cue"><span>Scroll</span><i></i></div>
     </div>
-    <div class="shares" id="shares"></div>
-    <h2 class="lab">Daily report</h2>
-    <div class="settings">
-      <label>Date<input id="datePick" type="date"></label>
-      <label>Fridge max<input id="limit" type="number" step="1"></label>
-      <label>Freezer max<input id="limitFz" type="number" step="1"></label>
-      <label>Cooked min<input id="limitCk" type="number" step="1"></label>
-    </div>
-    <div class="row2"><button class="btn" id="saveLimit">Save limits</button><a class="btn solid" id="pdf" href="/api/report.pdf">Download PDF</a></div>
-    <p class="fine">Voice Log helps a kitchen keep a daily record. It does not certify food safety and is not approved by FSSAI. Limits are set by your manager.</p>
   </section>
 
-  <!-- CENTRE: the stage. One big thing to do. -->
-  <section class="pane stagepane" data-pane-id="talk">
-    <div class="stage" id="stage" data-s="idle">
-      <div class="orb-wrap">
-        <canvas id="wave" width="640" height="640"></canvas>
-        <button class="orb" id="mic" aria-label="Talk"><span class="r1"></span><span class="r2"></span><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
+  <!-- 2. station: the working app -->
+  <section id="station">
+    <div class="window"><span class="tag" id="railTag">The pass</span><span class="hint">Flick a ticket</span></div>
+    <div class="console">
+      <div class="said">
+        <p class="heard" id="heard">Say what happened.</p>
+        <p class="reply" id="reply"></p>
       </div>
-      <div class="status" id="status"><i></i><span id="statusText">Tap and speak</span></div>
-      <p class="heard" id="heard">Say what happened. Hindi, Hinglish or English.</p>
-      <p class="reply" id="reply"></p>
-      <div class="typed"><input id="typed" placeholder="or type it" autocomplete="off"><button class="btn solid" id="send">Send</button></div>
+
+      <div class="draft" id="deck" hidden>
+        <div class="draft-h"><span id="deckTitle">Check these</span><button class="lnk" id="no" type="button">Discard</button></div>
+        <ol class="rows" id="cards"></ol>
+        <button class="save" id="yes" type="button"><span>Save <b id="yesN">3</b> <em id="yesW">records</em></span><i>&rarr;</i></button>
+      </div>
+
+      <button class="bar" id="mic" type="button" data-s="idle" aria-label="Tap to speak">
+        <canvas id="ribbon"></canvas>
+        <span class="bar-l"><i class="dot"></i><span id="statusText">Tap to speak</span></span>
+      </button>
+
+      <div class="quick" id="quick"></div>
+
+      <div class="typed"><input id="typed" placeholder="or type it" autocomplete="off"><button class="go" id="send" type="button">Send</button></div>
       <div class="ctl"><label>Name<input id="by" value="Cook"></label><label>Language<select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select></label></div>
       <p class="fine" id="support"></p>
     </div>
+  </section>
 
-    <div class="deck" id="deck" hidden>
-      <div class="deck-head"><b id="deckTitle">Check these</b><button class="x" id="no">Discard</button></div>
-      <div class="cards" id="cards"></div>
-      <button class="confirm" id="yes"><span>Save</span><b id="yesN">3</b><span>records</span></button>
+  <!-- 3. report -->
+  <section id="report">
+    <div class="rep">
+      <div class="rep-l">
+        <p class="eyebrow">Shift <span id="dateLine"></span></p>
+        <div class="big"><b id="gNum">0</b><i>/</i><b id="gTot">3</b></div>
+        <p class="cap">required checks done today</p>
+        <div class="ruler-w">
+          <div class="ruler" id="ruler"><u id="rLimit"></u><i id="rMark"></i></div>
+          <div class="r-read"><b id="tubeVal">&mdash;</b><span>last fridge reading. Dashed mark is your limit.</span></div>
+        </div>
+        <div class="settings">
+          <label>Date<input id="datePick" type="date"></label>
+          <label>Fridge max &deg;C<input id="limit" type="number" step="1"></label>
+          <label>Freezer max &deg;C<input id="limitFz" type="number" step="1"></label>
+          <label>Cooked min &deg;C<input id="limitCk" type="number" step="1"></label>
+        </div>
+        <div class="row2"><button class="go ghost" id="saveLimit" type="button">Save limits</button><a class="go" id="pdf" href="/api/report.pdf">Download PDF</a></div>
+        <p class="fine">Voice Log helps a kitchen keep a daily record. It does not certify food safety and is not approved by FSSAI. Limits are set by your manager.</p>
+      </div>
+      <div class="rep-r">
+        <p class="eyebrow">Checklist</p>
+        <ul class="list" id="tiles"></ul>
+        <p class="eyebrow" style="margin-top:44px">Ledger <span id="ledgerSub"></span></p>
+        <ol class="ledger" id="timeline"></ol>
+      </div>
     </div>
   </section>
+</main>
 
-  <!-- RIGHT: the ledger, a timeline. -->
-  <section class="pane ledgerpane" data-pane-id="ledger">
-    <h2 class="lab">Ledger <span id="ledgerSub"></span></h2>
-    <ol class="timeline" id="timeline"></ol>
-  </section>
-</div>
+<div class="sheet" id="sheet" hidden><div class="sheet-bg" id="sheetBg"></div><div class="sheet-body" id="sheetBody"></div></div>
 
-<!-- quick-log sheet -->
-<div class="sheet" id="sheet" hidden>
-  <div class="sheet-bg" id="sheetBg"></div>
-  <div class="sheet-body" id="sheetBody"></div>
-</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/SplitText.min.js"></script>
+<script src="vendor/CustomEase.min.js"></script>
 <script src="app.js"></script>
+<script type="module" src="rail.js"></script>
 </body>
 </html>

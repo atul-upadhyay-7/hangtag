@@ -144,7 +144,7 @@ const server = http.createServer(async (req, res) => {
     const p = url.pathname === '/' ? '/index.html' : url.pathname;
     const file = path.join(PUBLIC, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
-    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.json': 'application/json' };
     return send(res, 200, fs.readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
     console.error(e);

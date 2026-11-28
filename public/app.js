@@ -1,323 +1,295 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-
-const ICONS = {
-  fridge_temp: '<path d="M10 4a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0zM12 9v6"/>',
-  cleaning: '<path d="M14 3l7 7M4 20l6-6M9 9l6 6-5 5-6-6zM17 7l3-3"/>',
-  handwash: '<path d="M12 3s6 6 6 10a6 6 0 0 1-12 0c0-4 6-10 6-10zM9.5 14a2.5 2.5 0 0 0 2.5 2.5"/>',
-  delivery: '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
-  cooking_temp: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
-  pest_check: '<path d="M12 8a4 4 0 0 1 4 4v3a4 4 0 0 1-8 0v-3a4 4 0 0 1 4-4zM9 6l2 2M15 6l-2 2M4 12h4M16 12h4M5 18l3-2M19 18l-3-2"/>',
-};
-const icon = (t) => `<svg viewBox="0 0 24 24">${ICONS[t] || ICONS.delivery}</svg>`;
+const gsap = window.gsap;
+if (gsap) gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
 const TITLE = { delivery: 'Delivery', fridge_temp: 'Temperature', cooking_temp: 'Cooked temp', cleaning: 'Cleaning', handwash: 'Hand wash', pest_check: 'Pest check' };
+const QUICK = [['fridge_temp', 'Temperature'], ['cleaning', 'Cleaning'], ['handwash', 'Hand wash'], ['delivery', 'Delivery'], ['cooking_temp', 'Cooked temp'], ['pest_check', 'Pest check']];
 
-let pending = null;     // {entries, ask?, index?, confirm?}
-let busy = false, listening = false, voiceMode = false, failStreak = 0;
-let state = 'idle';
+let pending = null, busy = false, listening = false, voiceMode = false, failStreak = 0, state = 'idle', entriesToday = [], isToday = true;
 
-// ---------- navigation (phone: one pane at a time) ----------
-function go(p) {
-  document.body.dataset.pane = p;
-  document.querySelectorAll('.rail button').forEach((b) => b.classList.toggle('on', b.dataset.go === p));
-  if (p !== 'talk') refresh();
+// ================= motion =================
+if (gsap) { CustomEase.create('kitchen', 'M0,0 C0.7,0 0.2,1 1,1'); gsap.ticker.lagSmoothing(0); }
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); gsap ? gsap.fromTo(d, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .5, ease: 'kitchen' }) : 0; setTimeout(() => d.remove(), 2200); }
+
+let storyTL = null;
+let firstRefresh = Promise.resolve();
+function initStory() {
+  const seen = sessionStorage.getItem('vl-seen') === '1';
+  if (reduce || !gsap || seen || location.hash === '#station' || location.hash === '#report') { document.body.classList.add('skip'); window.Rail && (Rail.pose.p = 1); return; }
+  document.body.classList.remove('skip');
+  window.scrollTo(0, 0);
+  const beats = [...document.querySelectorAll('.beat')];
+  beats.forEach((b) => { const h = b.querySelector('h1'); b._split = SplitText.create(h, { type: 'words,chars', wordsClass: 'wd', charsClass: 'ch' }); });
+  Rail.pose.p = 0;
+  storyTL = gsap.timeline({ defaults: { ease: 'kitchen' }, scrollTrigger: { trigger: '#story', start: 'top top', end: '+=360%', pin: '.pin', scrub: 0.8, onUpdate: (st) => {
+    const b = Math.min(3, Math.floor(st.progress * 4));
+    $('idxNum').textContent = '0' + (b + 1); $('idxBar').style.height = (st.progress * 100) + '%';
+    if (b !== storyTL._b) { storyTL._b = b; if (b === 3) Rail.impulse(1.1); if (b === 1) Rail.impulse(0.5); }
+    $('cue').style.opacity = st.progress > 0.04 ? 0 : 1;
+  }, onLeave: () => sessionStorage.setItem('vl-seen', '1') } });
+  beats.forEach((b, i) => {
+    const t = i; const ch = b._split.chars;
+    storyTL.set(b, { opacity: 1 }, t);
+    storyTL.from(ch, { yPercent: 115, rotate: 6, duration: .5, stagger: .03 }, t);
+    storyTL.from(b.querySelectorAll('p'), { y: 24, opacity: 0, duration: .45, stagger: .1 }, t + .2);
+    if (i < 3) { storyTL.to(ch, { yPercent: -115, rotate: -5, duration: .35, stagger: .02, ease: 'power3.in' }, t + .8); storyTL.to(b.querySelectorAll('p'), { opacity: 0, y: -16, duration: .3 }, t + .78); storyTL.set(b, { opacity: 0 }, t + 1.2); }
+  });
+  storyTL.to(Rail.pose, { p: 1, duration: 4, ease: 'none' }, 0);
 }
-document.querySelectorAll('.rail button').forEach((b) => { b.onclick = () => go(b.dataset.go); });
+window.addEventListener('rail-ready', async () => { await firstRefresh; Rail.setTickets(railList()); initStory(); }, { once: true });
+$('replay').onclick = () => { sessionStorage.removeItem('vl-seen'); location.hash = ''; location.reload(); };
 
-// ---------- stage state ----------
-function setState(s, text) {
-  state = s;
-  $('stage').dataset.s = s;
-  $('statusText').textContent = text;
+function revealOnScroll() {
+  if (reduce || !gsap) return;
+  gsap.from('#report .big', { y: 80, opacity: 0, duration: 1, ease: 'kitchen', scrollTrigger: { trigger: '#report', start: 'top 70%' } });
+  gsap.utils.toArray('#tiles li').forEach((li, i) => gsap.from(li, { y: 30, opacity: 0, duration: .7, delay: i * .06, ease: 'kitchen', scrollTrigger: { trigger: '#tiles', start: 'top 80%' } }));
 }
-function heard(text, said) { const h = $('heard'); h.textContent = text; h.classList.toggle('said', !!said); }
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+// canvas only takes the pointer while it is on screen
+function railPointer() {
+  const r = $('report').getBoundingClientRect().top;
+  $('gl').style.pointerEvents = r < innerHeight * 0.4 ? 'none' : 'auto';
+}
+addEventListener('scroll', railPointer, { passive: true }); railPointer();
+document.querySelectorAll('[data-nav]').forEach((a) => a.addEventListener('click', (e) => {
+  e.preventDefault(); sessionStorage.setItem('vl-seen', '1');
+  const tg = document.getElementById(a.dataset.nav);
+  if (storyTL) { storyTL.scrollTrigger.kill(); storyTL.kill(); storyTL = null; document.body.classList.add('skip'); window.Rail && (Rail.pose.p = 1); ScrollTrigger.refresh(); }
+  window.scrollTo({ top: tg.getBoundingClientRect().top + scrollY - (a.dataset.nav === 'station' ? 0 : 0), behavior: reduce ? 'auto' : 'smooth' });
+}));
 
-// ---------- waveform ring ----------
-const cv = $('wave'), cx = cv.getContext('2d');
-let ph = 0;
-function drawWave() {
-  const W = cv.width, c = W / 2, N = 72;
-  cx.clearRect(0, 0, W, W);
-  ph += 0.03;
-  const amp = state === 'listening' ? 1 : state === 'thinking' ? 0.55 : state === 'ask' ? 0.4 : 0.16;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const n = Math.sin(a * 3 + ph * (state === 'thinking' ? 4 : 2)) * 0.5 + Math.sin(a * 7 - ph * 3) * 0.5;
-    const rand = state === 'listening' ? (Math.sin(ph * 9 + i * 1.7) + 1) / 2 : 0.5;
-    const len = 8 + (Math.abs(n) * 0.6 + rand * 0.4) * 62 * amp;
-    const r0 = W * 0.31;
-    cx.strokeStyle = state === 'listening' ? `rgba(198,243,107,${0.35 + rand * 0.6})` : `rgba(47,208,140,${0.25 + Math.abs(n) * 0.5})`;
-    cx.lineWidth = 5; cx.lineCap = 'round';
-    cx.beginPath(); cx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0); cx.lineTo(c + Math.cos(a) * (r0 + len), c + Math.sin(a) * (r0 + len)); cx.stroke();
+// ================= voice ribbon =================
+const cv = $('ribbon'), cx = cv.getContext('2d'); let ph = 0;
+function fit() { const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2); cv.width = r.width * d; cv.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener('resize', fit); fit();
+function ribbon() {
+  const w = cv.clientWidth, h = cv.clientHeight; cx.clearRect(0, 0, w, h); ph += 0.035;
+  const amp = state === 'listening' ? 1 : state === 'thinking' ? 0.55 : state === 'ask' ? 0.3 : 0.09;
+  const col = state === 'listening' ? '#121211' : '#ece6d8';
+  for (let k = 0; k < 4; k++) {
+    cx.beginPath(); cx.lineWidth = k === 0 ? 2 : 1; cx.strokeStyle = col; cx.globalAlpha = k === 0 ? 1 : 0.55 - k * 0.12;
+    for (let x = 0; x <= w; x += 3) {
+      const u = x / w, env = Math.sin(u * Math.PI);
+      const mod = state === 'listening' ? (Math.sin(ph * 7 + k) * .5 + 1) : 1;
+      const y = h / 2 + Math.sin(u * 9 + ph * (2 + k * .6) + k) * (h * .34) * amp * env * mod + Math.sin(u * 23 - ph * 3) * (h * .08) * amp * env;
+      x ? cx.lineTo(x, y) : cx.moveTo(x, y);
+    }
+    cx.stroke();
   }
-  if (!document.hidden) requestAnimationFrame(drawWave);
+  cx.globalAlpha = 1;
+  if (!document.hidden) requestAnimationFrame(ribbon);
 }
-if (!reduce) { drawWave(); document.addEventListener('visibilitychange', () => { if (!document.hidden) drawWave(); }); }
+if (!reduce) ribbon(); document.addEventListener('visibilitychange', () => { if (!document.hidden && !reduce) ribbon(); });
+function setState(s, text) { state = s; $('mic').dataset.s = s; $('statusText').textContent = text; }
+// magnetic bar
+if (gsap && matchMedia('(pointer:fine)').matches) {
+  const qx = gsap.quickTo('#mic', 'x', { duration: .5, ease: 'power3' }), qy = gsap.quickTo('#mic', 'y', { duration: .5, ease: 'power3' });
+  $('mic').addEventListener('pointermove', (e) => { const r = $('mic').getBoundingClientRect(); qx((e.clientX - r.left - r.width / 2) * 0.03); qy((e.clientY - r.top - r.height / 2) * 0.12); });
+  $('mic').addEventListener('pointerleave', () => { qx(0); qy(0); });
+}
 
-// ---------- speech ----------
+function heard(text, live, entries) {
+  const h = $('heard'); let html = esc(text);
+  if (entries && entries.length) {
+    const vals = new Set(); entries.forEach((e) => Object.values(e.fields).forEach((v) => { const s = String(v); if (s.length > 1 || /\d/.test(s)) vals.add(s.toLowerCase()); }));
+    [...vals].sort((a, b) => b.length - a.length).forEach((v) => { html = html.replace(new RegExp('(^|[^\\w>])(' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')(?![\\w<])', 'i'), '$1<mark>$2</mark>'); });
+  }
+  h.innerHTML = html; h.classList.toggle('live', !!live);
+  if (gsap && !reduce) gsap.fromTo(h, { y: 14, opacity: 0.2 }, { y: 0, opacity: 1, duration: .45, ease: 'kitchen' });
+}
+
+// ================= speech =================
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const rec = SR ? new SR() : null;
-$('support').textContent = !SR ? 'This browser has no speech recognition. Use Chrome or Edge for voice. Typing and the tiles work the same.'
+$('support').textContent = !SR ? 'This browser has no speech recognition. Use Chrome or Edge for voice. Typing and the quick buttons work the same.'
   : (!window.isSecureContext ? 'Voice only works on https or localhost. Typing still works.' : 'Voice uses your browser speech recognition. It needs internet and microphone permission.');
-const langCode = () => $('lang').value;
-const shortLang = () => (langCode().startsWith('hi') ? 'hi' : 'en');
+const langCode = () => $('lang').value, shortLang = () => (langCode().startsWith('hi') ? 'hi' : 'en');
 const YES = /^\s*(yes|yeah|yep|haan|han|ha|ji|correct|sahi|theek|ok|okay|save|हां|हाँ|हा|जी|सही|ठीक)/i;
 const NO = /^\s*(no|nope|nahi|nahin|nhi|cancel|galat|नहीं|नही|गलत)/i;
 function say(text, lang) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) return resolve();
-    const u = new SpeechSynthesisUtterance(text); u.lang = lang;
-    let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
-    u.onend = fin; u.onerror = fin; setTimeout(fin, Math.min(9000, 1500 + text.length * 70));
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang; let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
+    u.onend = fin; u.onerror = fin; setTimeout(fin, Math.min(9000, 1500 + text.length * 70)); speechSynthesis.cancel(); speechSynthesis.speak(u);
   });
 }
 const MIC_ERRORS = {
-  'not-allowed': 'The microphone is blocked. Allow it in the address bar, or use the tiles and the typing box.',
-  'service-not-allowed': 'Speech recognition is not allowed here. Type or use the tiles.',
-  'audio-capture': 'No microphone found. Type or use the tiles.',
-  'network': 'Speech recognition needs internet. Typing and tiles work offline.',
-  'no-speech': 'I heard nothing. Tap the mic and try again.',
+  'not-allowed': 'The microphone is blocked. Allow it in the address bar, or use the quick buttons and the typing box.',
+  'service-not-allowed': 'Speech recognition is not allowed here. Type or use the quick buttons.',
+  'audio-capture': 'No microphone found. Type or use the quick buttons.',
+  'network': 'Speech recognition needs internet. Typing and quick buttons work offline.',
+  'no-speech': 'I heard nothing. Tap the bar and try again.',
   'language-not-supported': 'This language is not supported by your browser. Switch to English or type.',
 };
 function listen() {
-  if (!rec) { $('typed').focus(); return; }
-  if (listening) return;
+  if (!rec || listening) { if (!rec) $('typed').focus(); return; }
   window.speechSynthesis && speechSynthesis.cancel();
-  rec.lang = langCode(); rec.interimResults = true; rec.maxAlternatives = 1;
-  let finalText = '';
+  rec.lang = langCode(); rec.interimResults = true; rec.maxAlternatives = 1; let fin = '';
   rec.onresult = (e) => {
     let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
-    }
+    for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript; else interim += e.results[i][0].transcript; }
     if (interim) heard(interim, true);
-    if (finalText) { const t = finalText; finalText = ''; handleText(t, true); }
+    if (fin) { const t = fin; fin = ''; handleText(t, true); }
   };
-  rec.onerror = (e) => {
-    if (e.error === 'aborted') return;
-    voiceMode = false;
-    heard(MIC_ERRORS[e.error] || ('Mic problem (' + e.error + '). Type or use the tiles.'), false);
-    setState('idle', e.error === 'no-speech' ? 'Heard nothing' : 'Mic problem');
-  };
-  rec.onend = () => { listening = false; if (state === 'listening') setState('idle', 'Tap and speak'); };
-  try { listening = true; setState('listening', 'Listening'); rec.start(); } catch (e) { listening = false; setState('idle', 'Tap and speak'); }
+  rec.onerror = (e) => { if (e.error === 'aborted') return; voiceMode = false; $('reply').textContent = MIC_ERRORS[e.error] || ('Mic problem (' + e.error + '). Type or use the quick buttons.'); setState('idle', e.error === 'no-speech' ? 'Heard nothing' : 'Mic problem'); };
+  rec.onend = () => { listening = false; if (state === 'listening') setState('idle', 'Tap to speak'); };
+  try { listening = true; setState('listening', 'Listening'); rec.start(); } catch (e) { listening = false; setState('idle', 'Tap to speak'); }
 }
 $('mic').onclick = () => {
-  if (!rec) { heard('No speech recognition in this browser. Use Chrome or Edge, or type below, or tap a tile on the Report tab.', false); $('typed').focus(); return; }
-  if (listening) { rec.stop(); return; }
-  listen();
+  if (!rec) { $('reply').textContent = 'No speech recognition in this browser. Use Chrome or Edge, or type below, or use the quick buttons.'; $('typed').focus(); return; }
+  if (listening) { rec.stop(); return; } listen();
 };
 
-// ---------- api ----------
+// ================= api + flow =================
 async function api(path, opts) {
-  try {
-    const r = await fetch(path, opts);
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || ('http ' + r.status)); }
-    return await r.json();
-  } catch (e) {
-    heard('Cannot reach the server. Check that the app is still running, then try again.', false);
-    setState('idle', 'Offline');
-    return null;
-  }
+  try { const r = await fetch(path, opts); if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || ('http ' + r.status)); } return await r.json(); }
+  catch (e) { $('reply').textContent = 'Cannot reach the server. Check that the app is still running, then try again.'; setState('idle', 'Offline'); return null; }
 }
-const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-function lock(b) { busy = b; $('send').disabled = b; $('yes').disabled = b; }
+const post = (b) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+const lock = (b) => { busy = b; $('send').disabled = b; $('yes').disabled = b; };
 
-// ---------- the flow ----------
 async function handleText(text, fromVoice) {
-  text = (text || '').trim();
-  if (!text || busy) return;
-  voiceMode = !!fromVoice;
-  heard(text, true);
-  if (pending && pending.confirm) {
-    if (YES.test(text)) return confirmSave();
-    if (NO.test(text)) return discard();
-  }
+  text = (text || '').trim(); if (!text || busy) return;
+  voiceMode = !!fromVoice; heard(text, true);
+  if (pending && pending.confirm) { if (YES.test(text)) return confirmSave(); if (NO.test(text)) return discard(); }
   lock(true); setState('thinking', 'Reading');
   const d = await api('/api/parse', post({ text, lang: shortLang(), pending: pending && pending.ask ? pending : null }));
   lock(false);
-  if (d) await show(d);
+  if (d) await show(d, text);
 }
-
-async function show(d) {
+async function show(d, raw) {
   $('reply').textContent = d.say;
   if (d.status === 'missing') {
     pending = { entries: d.entries, unrecognised: d.unrecognised, index: d.index, ask: d.ask };
-    renderDeck(true);
-    setState('ask', 'Need the ' + d.ask);
-    failStreak = 0;
+    heard(raw, false, d.entries); renderDeck(true); setState('ask', 'Need the ' + d.ask); failStreak = 0;
     if (d.ask === 'temperature' || d.ask === 'quantity') openStepper(d);
-    await say(d.say, langCode());
-    if (voiceMode) listen();
+    await say(d.say, langCode()); if (voiceMode) listen();
   } else if (d.status === 'confirm') {
-    pending = { entries: d.entries, confirm: true };
-    closeSheet();
-    renderDeck(false);
-    setState('ask', 'Confirm');
-    failStreak = 0;
-    await say(d.say, 'en-IN');
-    if (voiceMode) listen();
+    pending = { entries: d.entries, confirm: true }; closeSheet(); heard(raw, false, d.entries); renderDeck(false); setState('ask', 'Say yes to save'); failStreak = 0;
+    await say(d.say, 'en-IN'); if (voiceMode) listen();
   } else {
-    pending = null; renderDeck(false, true);
-    failStreak++;
-    setState('idle', 'Say it again');
-    if (failStreak >= 2) $('reply').textContent = 'Still not clear. Try short phrases like "fridge 4 degree", or tap a tile.';
+    pending = null; renderDeck(false, true); failStreak++; setState('idle', 'Say it again');
+    if (failStreak >= 2) $('reply').textContent = 'Still not clear. Try short phrases like "fridge 4 degree", or use a quick button.';
     await say(d.say, langCode());
   }
 }
-
-function cardHtml(e, i, removable) {
-  const fl = e.flag ? `<div class="fl">${esc(e.flag)}</div>` : '';
-  const sub = Object.entries(e.fields).map(([k, v]) => `${k}: ${v}`).join('  ·  ');
-  return `<div class="card ${e.flag ? 'flag' : ''}" style="animation-delay:${i * 90}ms"><div class="ic">${icon(e.type)}</div><div><b>${esc(TITLE[e.type] || e.type)}</b><small>${esc(sub)}</small>${fl}</div>${removable ? `<button class="rm" data-i="${i}" aria-label="Remove">&times;</button>` : '<span></span>'}</div>`;
-}
 function renderDeck(asking, hide) {
-  const deck = $('deck');
+  const deck = $('deck'), was = deck.hidden;
   if (hide || !pending || !(pending.entries || []).length) { deck.hidden = true; return; }
   deck.hidden = false;
   const es = pending.entries;
   $('deckTitle').textContent = asking ? 'Almost there' : (es.length > 1 ? es.length + ' records heard' : 'Check this');
-  $('cards').innerHTML = es.map((e, i) => cardHtml(e, i, !asking)).join('') + ((pending.unrecognised || []).length ? `<small style="color:var(--mute)">Not recorded: ${esc(pending.unrecognised.join(', '))}</small>` : '');
-  $('yesN').textContent = es.length;
-  $('yes').hidden = !!asking;
+  $('cards').innerHTML = es.map((e, i) => `<li><span class="n">${String(i + 1).padStart(2, '0')}</span><div><span class="t">${esc(TITLE[e.type] || e.type)}</span><span class="d">${esc(Object.values(e.fields).join(' · '))}</span>${e.flag ? `<span class="fl">${esc(e.flag)}</span>` : ''}</div>${asking ? '<span></span>' : `<button class="rm" data-i="${i}" aria-label="Remove">&times;</button>`}</li>`).join('')
+    + ((pending.unrecognised || []).length ? `<li><span></span><div class="miss">Not recorded: ${esc(pending.unrecognised.join(', '))}</div><span></span></li>` : '');
+  $('yesN').textContent = es.length; $('yesW').textContent = es.length === 1 ? 'record' : 'records'; $('yes').hidden = !!asking;
   document.querySelectorAll('.rm').forEach((b) => { b.onclick = () => { pending.entries.splice(+b.dataset.i, 1); if (!pending.entries.length) discard(); else renderDeck(false); }; });
+  if (gsap && !reduce) { if (was) gsap.from(deck, { y: 70, rotate: -1.2, opacity: 0, duration: .7, ease: 'kitchen' }); gsap.from('#cards li', { x: -26, opacity: 0, duration: .5, stagger: .08, ease: 'kitchen' }); }
 }
-function discard() {
-  pending = null; $('deck').hidden = true; closeSheet();
-  setState('idle', 'Cancelled'); heard('Cancelled. Nothing was saved.', false); $('reply').textContent = '';
-  setTimeout(() => { if (state === 'idle') setState('idle', 'Tap and speak'); }, 1800);
-}
+function discard() { pending = null; $('deck').hidden = true; closeSheet(); setState('idle', 'Cancelled'); $('heard').textContent = 'Cancelled. Nothing was saved.'; $('reply').textContent = ''; setTimeout(() => { if (state === 'idle') setState('idle', 'Tap to speak'); }, 1800); }
 async function confirmSave() {
   if (!pending || !pending.entries || busy) return;
   lock(true);
   const d = await api('/api/entries', post({ entries: pending.entries, by: $('by').value }));
   lock(false);
   if (d && d.records) {
-    pending = null; $('deck').hidden = true;
-    setState('idle', 'Saved');
-    heard(d.records.length > 1 ? `${d.records.length} records saved.` : 'Saved.', false);
-    $('reply').textContent = d.records.map((r) => r.summary).join('  ');
+    pending = null;
+    const deck = $('deck');
+    if (gsap && !reduce) await gsap.to(deck, { y: -200, opacity: 0, rotate: 2, duration: .55, ease: 'power3.in' }); deck.hidden = true; gsap && gsap.set(deck, { clearProps: 'all' });
+    setState('idle', 'Saved'); $('heard').textContent = d.records.length > 1 ? `${d.records.length} tickets on the rail.` : 'On the rail.'; $('reply').textContent = d.records.map((r) => r.summary).join('  ');
     say('Saved.', 'en-IN');
-    const c = $('ledgerCnt'); c.hidden = false; c.textContent = (+c.textContent || 0) + d.records.length;
-    await refresh(d.records.length);
-    toast('Saved to the ledger');
-    setTimeout(() => { if (state === 'idle') setState('idle', 'Tap and speak'); }, 2500);
+    await refresh(d.records.map((r) => r.id));
+    setTimeout(() => { if (state === 'idle') setState('idle', 'Tap to speak'); }, 2500);
   }
 }
-$('yes').onclick = confirmSave;
-$('no').onclick = discard;
+$('yes').onclick = confirmSave; $('no').onclick = discard;
 $('send').onclick = () => { const v = $('typed').value; $('typed').value = ''; handleText(v, false); };
 $('typed').onkeydown = (e) => { if (e.key === 'Enter') $('send').click(); };
 
-// ---------- quick-log sheet (tap path for a loud kitchen) ----------
-function openSheet(html) { $('sheetBody').innerHTML = html; $('sheet').hidden = false; }
+// ================= quick log sheet =================
+function openSheet(html) { $('sheetBody').innerHTML = html; $('sheet').hidden = false; if (gsap && !reduce) { gsap.from('#sheetBody', { y: 80, duration: .5, ease: 'kitchen' }); gsap.from('#sheetBg', { opacity: 0, duration: .3 }); } }
 function closeSheet() { $('sheet').hidden = true; }
 $('sheetBg').onclick = closeSheet;
-function stepperHtml(title, val, extra, btn) {
-  return `<h3>${esc(title)}</h3>${extra || ''}<div class="step"><button data-d="-1" aria-label="less">&minus;</button><output id="sv">${val}</output><button data-d="1" aria-label="more">+</button></div><button class="confirm" id="sgo">${esc(btn)}</button>`;
-}
-function wireStep(start, onGo, step) {
-  let v = start;
-  const out = $('sv');
-  document.querySelectorAll('.step button').forEach((b) => { b.onclick = () => { v = Math.round((v + (+b.dataset.d) * (step || 1)) * 10) / 10; out.textContent = v; }; });
-  $('sgo').onclick = () => onGo(v);
-}
+const stepperHtml = (title, val, extra, btn) => `<h3>${esc(title)}</h3>${extra || ''}<div class="step"><button data-d="-1" aria-label="less">&minus;</button><output id="sv">${val}</output><button data-d="1" aria-label="more">+</button></div><button class="save" id="sgo"><span>${esc(btn)}</span><i>&rarr;</i></button>`;
+function wireStep(start, onGo) { let v = start; const out = $('sv'); document.querySelectorAll('.step button').forEach((b) => { b.onclick = () => { v = Math.round((v + (+b.dataset.d)) * 10) / 10; out.textContent = v; }; }); $('sgo').onclick = () => onGo(v); return (n) => { v = n; out.textContent = n; }; }
 function chipsWire(id) { const w = $(id); let val = w.querySelector('.on').dataset.v; w.querySelectorAll('.chip').forEach((c) => { c.onclick = () => { w.querySelectorAll('.chip').forEach((x) => x.classList.remove('on')); c.classList.add('on'); val = c.dataset.v; }; }); return () => val; }
 const chips = (id, opts) => `<div class="chips" id="${id}">${opts.map(([v, l], i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
 const num = (n) => (n < 0 ? 'minus ' + Math.abs(n) : String(n));
-
 function quickLog(type) {
   closeSheet();
   if (type === 'handwash') return handleText('hand wash done', false);
   if (type === 'fridge_temp') {
     openSheet(stepperHtml('Temperature', 4, chips('ap', [['fridge', 'Fridge'], ['freezer', 'Freezer']]), 'Add reading'));
-    const get = chipsWire('ap');
-    wireStep(4, (v) => { closeSheet(); handleText(`${get()} ${num(v)} degree`, false); }, 1);
-    document.querySelectorAll('#ap .chip').forEach((c) => c.addEventListener('click', () => { $('sv').textContent = c.dataset.v === 'freezer' ? -18 : 4; wireStep(c.dataset.v === 'freezer' ? -18 : 4, (v) => { closeSheet(); handleText(`${get()} ${num(v)} degree`, false); }, 1); }));
+    const get = chipsWire('ap'); const set = wireStep(4, (v) => { closeSheet(); handleText(`${get()} ${num(v)} degree`, false); });
+    document.querySelectorAll('#ap .chip').forEach((c) => c.addEventListener('click', () => set(c.dataset.v === 'freezer' ? -18 : 4)));
   } else if (type === 'cooking_temp') {
     openSheet(stepperHtml('Cooked temperature', 78, chips('it', [['chicken', 'Chicken'], ['rice', 'Rice'], ['dal', 'Dal'], ['paneer', 'Paneer']]), 'Add reading'));
-    const get = chipsWire('it');
-    wireStep(78, (v) => { closeSheet(); handleText(`${get()} ${num(v)} degree`, false); }, 1);
+    const get = chipsWire('it'); wireStep(78, (v) => { closeSheet(); handleText(`${get()} ${num(v)} degree`, false); });
   } else if (type === 'cleaning') {
-    openSheet(`<h3>What did you clean?</h3>${chips('ar', [['kitchen', 'Kitchen'], ['floor', 'Floor'], ['counter', 'Counter'], ['utensils', 'Utensils'], ['fridge', 'Fridge'], ['sink', 'Sink']])}<button class="confirm" id="sgo">Add cleaning</button>`);
+    openSheet(`<h3>What did you clean?</h3>${chips('ar', [['kitchen', 'Kitchen'], ['floor', 'Floor'], ['counter', 'Counter'], ['utensils', 'Utensils'], ['fridge', 'Fridge'], ['sink', 'Sink']])}<button class="save" id="sgo"><span>Add cleaning</span><i>&rarr;</i></button>`);
     const get = chipsWire('ar'); $('sgo').onclick = () => { closeSheet(); handleText(`${get()} saaf kiya`, false); };
   } else if (type === 'pest_check') {
-    openSheet(`<h3>Pest check</h3>${chips('pc', [['pest check done koi nahi mila', 'None found'], ['pest mila', 'Found something']])}<button class="confirm" id="sgo">Add check</button>`);
+    openSheet(`<h3>Pest check</h3>${chips('pc', [['pest check done koi nahi mila', 'None found'], ['pest mila', 'Found something']])}<button class="save" id="sgo"><span>Add check</span><i>&rarr;</i></button>`);
     const get = chipsWire('pc'); $('sgo').onclick = () => { closeSheet(); handleText(get(), false); };
   } else if (type === 'delivery') {
     openSheet(stepperHtml('Delivery', 5, chips('dl', [['milk packet', 'Milk (packet)'], ['paneer kg', 'Paneer (kg)'], ['chicken kg', 'Chicken (kg)'], ['rice kg', 'Rice (kg)'], ['vegetables kg', 'Veg (kg)']]), 'Add delivery'));
-    const get = chipsWire('dl');
-    wireStep(5, (v) => { closeSheet(); const [item, unit] = get().split(' '); handleText(`delivery ${item} ${v} ${unit} aaya`, false); }, 1);
+    const get = chipsWire('dl'); wireStep(5, (v) => { closeSheet(); const [item, unit] = get().split(' '); handleText(`delivery ${item} ${v} ${unit} aaya`, false); });
   }
 }
-// when the app asks for a missing number, offer the big stepper
-function openSheetNumber(label, start, onGo) {
-  openSheet(stepperHtml(label, start, '', 'Use this'));
-  wireStep(start, onGo, 1);
-}
 function openStepper(d) {
-  const t = d.ask === 'temperature';
-  const f = (d.entries[d.index] || {}).fields || {};
+  const t = d.ask === 'temperature', f = (d.entries[d.index] || {}).fields || {};
   const start = t ? (f.appliance === 'Freezer' ? -18 : 4) : 1;
-  openSheetNumber(t ? 'What was the temperature?' : 'How much?', start, (v) => { closeSheet(); handleText(num(v), false); });
+  openSheet(stepperHtml(t ? 'What was the temperature?' : 'How much?', start, '', 'Use this')); wireStep(start, (v) => { closeSheet(); handleText(num(v), false); });
 }
+$('quick').innerHTML = QUICK.map(([t, l]) => `<button data-t="${t}" type="button">${l}</button>`).join('');
+document.querySelectorAll('#quick button').forEach((b) => { b.onclick = () => { if (!isToday) return toast('Switch the date to today to log'); quickLog(b.dataset.t); }; });
 
-// ---------- dashboard: shift tiles, gauges, ledger ----------
-let viewDate = '';
-function tween(el, to, ms) {
-  if (reduce || to === 0) { el.textContent = to; return; }
-  const t0 = performance.now();
-  (function f(t) { const k = Math.min(1, (t - t0) / ms); el.textContent = Math.round(to * k); if (k < 1) requestAnimationFrame(f); })(t0);
+// ================= dashboard, report, rail =================
+let viewDate = '', lastDone = {};
+const SAMPLE = [
+  { id: 's1', type: 'fridge_temp', time: '08:10', summary: 'Fridge temperature: 3 degrees Celsius.', by: 'Cook', sample: true, n: 1 },
+  { id: 's2', type: 'delivery', time: '08:42', summary: 'Delivery: Milk, 10 packet.', by: 'Cook', sample: true, n: 2 },
+  { id: 's3', type: 'handwash', time: '09:05', summary: 'Hand washing done.', by: 'Cook', sample: true, n: 3 },
+];
+function railList() {
+  if (!entriesToday.length) return SAMPLE;
+  return entriesToday.slice().reverse().map((e, i) => ({ ...e, n: entriesToday.length - i }));
 }
-let lastDone = {};
-async function refresh(newCount) {
+function tween(el, to, ms) { if (reduce || !gsap) { el.textContent = to; return; } const o = { v: +el.textContent || 0 }; gsap.to(o, { v: to, duration: ms / 1000, ease: 'kitchen', onUpdate: () => { el.textContent = Math.round(o.v); } }); }
+async function ensureFonts() { try { await Promise.all(['800 40px "Bricolage Grotesque"', '500 20px "JetBrains Mono"', '400 30px "Instrument Serif"'].map((f) => document.fonts.load(f))); } catch (e) { /* use fallbacks */ } }
+
+async function refresh(newIds) {
   const d = await api('/api/dashboard' + (viewDate ? '?date=' + viewDate : ''));
   if (!d) return;
-  viewDate = d.isToday ? '' : d.date;
+  viewDate = d.isToday ? '' : d.date; isToday = d.isToday; entriesToday = d.entries;
   $('dateLine').textContent = new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-  $('datePick').value = d.date;
-  $('pdf').href = '/api/report.pdf?date=' + d.date;
+  $('datePick').value = d.date; $('pdf').href = '/api/report.pdf?date=' + d.date;
   $('limit').value = d.settings.fridgeLimit; $('limitFz').value = d.settings.freezerLimit; $('limitCk').value = d.settings.cookLimit;
-
-  const req = d.checklist.filter((c) => !c.optional);
-  const doneReq = req.filter((c) => c.done).length;
-  const pct = req.length ? Math.round((doneReq / req.length) * 100) : 0;
-  $('ring').style.setProperty('--p', pct); $('miniRing').style.setProperty('--p', pct);
-  $('miniNum').textContent = doneReq + '/' + req.length; $('gTot').textContent = req.length;
-  tween($('gNum'), doneReq, 700);
-
-  $('tiles').innerHTML = d.checklist.map((c, i) => {
-    const flipped = c.done && lastDone[c.type] === false;
-    return `<button class="tile ${c.done ? 'done' : (c.optional ? '' : 'miss')} ${flipped ? 'flip' : ''}" data-t="${c.type}" style="animation-delay:${i * 70}ms">${icon(c.type)}<span class="l">${esc(c.label)}</span><small>${c.done ? 'done · ' + c.count : (c.optional ? 'optional' : 'tap to log')}</small></button>`;
-  }).join('');
+  const req = d.checklist.filter((c) => !c.optional), done = req.filter((c) => c.done).length;
+  $('gTot').textContent = req.length; tween($('gNum'), done, 900);
+  $('tiles').innerHTML = d.checklist.map((c) => `<li class="${c.done ? 'done' : c.optional ? 'opt' : 'todo'}" data-t="${c.type}"><span class="nm">${esc(c.label)}</span><span class="st">${c.done ? 'Done · ' + c.count : c.optional ? 'Optional' : 'To do · tap'}</span></li>`).join('');
+  document.querySelectorAll('#tiles li').forEach((li) => { li.onclick = () => { if (!d.isToday) return toast('Switch the date to today to log'); document.getElementById('station').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); setTimeout(() => quickLog(li.dataset.t), reduce ? 0 : 650); }; });
+  document.querySelectorAll('#quick button').forEach((b) => b.classList.toggle('done', !!(d.checklist.find((c) => c.type === b.dataset.t) || {}).done));
   d.checklist.forEach((c) => { lastDone[c.type] = c.done; });
-  document.querySelectorAll('.tile').forEach((t) => { t.onclick = () => { if (!d.isToday) return toast('Switch to today to log'); go('talk'); quickLog(t.dataset.t); }; });
 
   const fr = d.entries.filter((e) => e.type === 'fridge_temp' && e.fields.appliance !== 'Freezer').pop();
-  const lim = d.settings.fridgeLimit, lo = -20, hi = 20, pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
-  $('tubeLimit').style.bottom = pos(lim) + '%';
-  $('tubeFill').classList.toggle('hot', !!fr && fr.fields.temperature > lim);
-  setTimeout(() => { $('tubeFill').style.height = (fr ? pos(fr.fields.temperature) : 0) + '%'; }, 60);
+  const lo = -20, hi = 20, pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
+  $('rLimit').style.left = pos(d.settings.fridgeLimit) + '%';
   $('tubeVal').textContent = fr ? fr.fields.temperature + '\u00b0C' : '\u2014';
+  const target = fr ? pos(fr.fields.temperature) : 50;
+  $('rMark').style.opacity = fr ? 1 : 0.25;
+  gsap && !reduce ? gsap.to('#rMark', { left: target + '%', duration: 1.2, ease: 'elastic.out(1,.55)' }) : ($('rMark').style.left = target + '%');
 
-  const total = Math.max(1, d.entries.length);
-  $('shares').innerHTML = d.checklist.map((c) => `<div class="share"><span>${esc(c.label.split(' ')[0])}</span><div class="t"><i data-w="${Math.round((c.count / total) * 100)}"></i></div><span>${c.count}</span></div>`).join('');
-  setTimeout(() => document.querySelectorAll('.share i').forEach((i) => { i.style.width = i.dataset.w + '%'; }), 80);
-
-  $('ledgerSub').textContent = d.entries.length ? d.entries.length + ' today' : '';
-  const list = d.entries.slice().reverse();
-  $('timeline').innerHTML = list.length ? list.map((e, i) => `<li class="${e.flag ? 'flag' : ''} ${newCount && i < newCount ? 'new' : ''}" style="animation-delay:${i * 60}ms"><div class="tl-top"><span>${esc(e.time)}</span><b>${esc(TITLE[e.type] || e.type)}</b></div><div class="tl-body">${esc(e.summary)}</div><div class="tl-by">by ${esc(e.by)}</div>${e.flag ? `<span class="tl-fl">${esc(e.flag)}</span>` : ''}</li>`).join('') : '<div class="empty">Nothing logged yet.<br>Tap the mic and say what you just did.</div>';
+  $('ledgerSub').textContent = d.entries.length ? '· ' + d.entries.length : '';
+  $('timeline').innerHTML = d.entries.length ? d.entries.slice().reverse().map((e) => `<li><span class="tm">${esc(e.time)}</span><div><span class="ty">${esc(TITLE[e.type] || e.type)} · ${esc(e.by)}</span><div class="sm">${esc(e.summary)}</div>${e.flag ? `<span class="fl">${esc(e.flag)}</span>` : ''}</div></li>`).join('') : '<li class="empty">Nothing logged for this day.</li>';
+  $('railTag').textContent = d.entries.length ? `The pass · ${d.entries.length} on the rail` : 'The pass · sample tickets';
+  if (window.Rail) { await ensureFonts(); Rail.setTickets(railList()); }
 }
 $('datePick').onchange = () => { viewDate = $('datePick').value; refresh(); };
 $('saveLimit').onclick = async () => {
   const r = await fetch('/api/settings', post({ fridgeLimit: $('limit').value, freezerLimit: $('limitFz').value, cookLimit: $('limitCk').value }));
-  if (!r.ok) { const e = await r.json().catch(() => ({})); toast(e.error || 'Not saved'); } else toast('Limits saved');
-  refresh();
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast(e.error || 'Not saved'); } else toast('Limits saved'); refresh();
 };
-
 fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME + ' | ' + c.TAGLINE.toLowerCase(); }).catch(() => {});
-setState('idle', 'Tap and speak');
-refresh();
+setState('idle', 'Tap to speak');
+firstRefresh = ensureFonts().then(() => refresh());
+firstRefresh.then(revealOnScroll);
