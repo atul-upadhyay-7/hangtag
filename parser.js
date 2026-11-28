@@ -140,11 +140,41 @@ const W = {
   hand: ['hand', 'hands', 'haath', 'hath', 'हाथ'],
   cooked: ['cooked', 'cook', 'cooking', 'core', 'internal', 'pakaya', 'pakka', 'pakke', 'pak', 'पका', 'पकाया', 'पक्का', 'कुकिंग', 'hot', 'garam', 'गरम'],
   pest: ['pest', 'pests', 'cockroach', 'cockroaches', 'rat', 'rats', 'mice', 'keede', 'keeda', 'chuha', 'chuhe', 'makkhi', 'कीड़े', 'कीड़ा', 'चूहा', 'चूहे', 'तिलचट्टा', 'मक्खी', 'कॉकरोच', 'पेस्ट'],
+  discard: ['discard', 'discarded', 'throw', 'threw', 'thrown', 'dump', 'dumped', 'waste', 'wasted', 'fenka', 'fenke', 'phenka', 'phenke', 'phek', 'फेंका', 'फेंके', 'फेंक', 'kharab', 'खराब', 'expired', 'expire', 'expiry', 'spoil', 'spoiled', 'spoilt', 'sada', 'sade', 'सड़ा', 'सड़े', 'एक्सपायर', 'एक्सपायरी'],
+  expired: ['expired', 'expire', 'expiry', 'एक्सपायर', 'एक्सपायरी'],
+  spoiled: ['spoil', 'spoiled', 'spoilt', 'kharab', 'खराब', 'sada', 'sade', 'सड़ा', 'सड़े', 'smell', 'bad'],
+  sick: ['sick', 'ill', 'unwell', 'fever', 'bukhar', 'bukhaar', 'बुखार', 'cough', 'khansi', 'खांसी', 'cold', 'sardi', 'सर्दी', 'bimar', 'bimaar', 'बीमार', 'infection', 'vomiting', 'loose'],
+  staff: ['staff', 'worker', 'workers', 'cook', 'cooks', 'karmchari', 'कर्मचारी', 'स्टाफ', 'sab', 'सब', 'everyone', 'all'],
+  fit: ['fit', 'healthy', 'fine', 'theek', 'thik', 'tandurust', 'ठीक', 'स्वस्थ', 'तंदुरुस्त'],
+  oilw: ['oil', 'tel', 'तेल', 'fryer', 'frying'],
+  change: ['change', 'changed', 'badla', 'badal', 'badli', 'बदला', 'बदल', 'बदली', 'replaced', 'replace', 'fresh'],
   negative: ['no', 'not', 'nahi', 'nahin', 'koi', 'none', 'nothing', 'nil', 'nhi', 'नहीं', 'नही', 'कोई', 'नो'],
   found: ['found', 'mila', 'mile', 'dikha', 'dikhe', 'seen', 'sighting', 'मिला', 'मिले', 'दिखा', 'दिखे', 'दिखाई'],
   yes: ['yes', 'yeah', 'yep', 'haan', 'han', 'ha', 'ji', 'correct', 'sahi', 'theek', 'ok', 'okay', 'हां', 'हाँ', 'हा', 'जी', 'सही', 'ठीक'],
   no: ['no', 'nope', 'nahi', 'nahin', 'nhi', 'cancel', 'galat', 'नहीं', 'नही', 'गलत'],
 };
+// Speech recognisers often drop or swap one letter. Snap near-misses of long keywords to the keyword.
+const KEYS = new Set();
+const addKeys = (arr) => arr.forEach((w) => { if (/^[a-z]{5,}$/.test(w)) KEYS.add(w); });
+Object.values(W).forEach(addKeys); UNITS.forEach((u) => addKeys(u.words)); ITEMS.forEach((i) => addKeys(i[1])); AREAS.forEach((a) => addKeys(a[1]));
+function editDist(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let low = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]); }
+    if (low > max) return max + 1; prev = cur;
+  }
+  return prev[b.length];
+}
+const snapCache = new Map();
+function snap(t) {
+  if (!/^[a-z]{5,}$/.test(t) || KEYS.has(t) || NUM[t] !== undefined) return t;
+  if (snapCache.has(t)) return snapCache.get(t);
+  const max = t.length >= 9 ? 2 : 1; let best = t, bd = max + 1;
+  for (const k of KEYS) { const d = editDist(t, k, max); if (d < bd || (d === bd && k.length === t.length)) { bd = d; best = k; } }
+  snapCache.set(t, bd <= max ? best : t); return snapCache.get(t);
+}
 const any = (tokens, words) => tokens.some((t) => words.includes(t));
 const unitOf = (t) => (UNITS.find((u) => u.words.includes(t)) || {}).key;
 const itemOf = (tokens) => { const f = ITEMS.find((it) => any(tokens, it[1])); return f ? f[0] : null; };
@@ -163,9 +193,26 @@ function parseClause(clauseTokens, raw) {
   const isFridge = any(tokens, W.fridge);
   const isHands = any(tokens, W.hands) || (any(tokens, W.hand) && (isClean || any(tokens, ['wash', 'washed', 'धोए', 'धोये', 'धोया'])));
   const isPest = any(tokens, W.pest) || (tokens.includes('pest'));
+  const isSick = any(tokens, W.sick) || (any(tokens, W.staff) && any(tokens, W.fit));
+  const isDiscard = any(tokens, W.discard) && (item || unitIdx >= 0 || any(tokens, W.expired) || tokens.length > 1);
+  const isOil = any(tokens, W.oilw) && any(tokens, W.change);
 
   if (isHands) {
     out.type = 'handwash';
+  } else if (isOil) {
+    out.type = 'oil_change';
+    out.fields.item = any(tokens, ['fryer', 'frying']) ? 'Frying oil' : 'Oil';
+  } else if (isDiscard) {
+    out.type = 'discard';
+    out.fields.item = item || areaOrWord(tokens);
+    out.fields.reason = any(tokens, W.expired) ? 'Expired' : any(tokens, W.spoiled) ? 'Spoiled' : 'Other';
+    if (unitIdx >= 0) { out.fields.unit = unitOf(tokens[unitIdx]); const n = nearestNumber(nums, unitIdx); if (n) out.fields.quantity = n.v; }
+    if (!out.fields.item) delete out.fields.item;
+  } else if (isSick) {
+    out.type = 'staff_health';
+    const fit = any(tokens, W.fit) || any(tokens, W.negative);
+    if (any(tokens, W.sick) && !any(tokens, W.negative)) out.fields.result = 'Someone unwell';
+    else if (fit) out.fields.result = 'All fit';
   } else if (isPest) {
     out.type = 'pest_check';
     const neg = any(tokens, W.negative), found = any(tokens, W.found);
@@ -198,9 +245,14 @@ function parseClause(clauseTokens, raw) {
   return out;
 }
 
+const STOP = new Set(['the', 'a', 'an', 'of', 'is', 'was', 'were', 'ka', 'ki', 'ke', 'ko', 'ne', 'hai', 'tha', 'kiya', 'kar', 'diya', 'did', 'done', 'today', 'aaj', 'discard', 'discarded', 'throw', 'threw', 'thrown', 'waste', 'wasted', 'expired', 'spoiled', 'spoilt', 'kharab', 'fenka', 'phenka', 'sada', 'dump', 'dumped']);
+function areaOrWord(tokens) {
+  const w = tokens.filter((t) => /^[a-z\u0900-\u097f]{3,}$/.test(t) && !STOP.has(t) && !W.discard.includes(t) && unitOf(t) === undefined);
+  return w.length ? w[w.length - 1].replace(/^./, (c) => c.toUpperCase()) : null;
+}
 const SPLIT_WORDS = new Set(['and', 'aur', 'phir', 'fir', 'then', 'also', 'plus', 'और', 'फिर', 'तथा', 'bhi', 'भी']);
 function parseUtterance(text) {
-  const tokens = tokenize(text);
+  const tokens = tokenize(text).map(snap);
   const clauses = [[]];
   tokens.forEach((t) => {
     if (t === ',' || SPLIT_WORDS.has(t)) { if (clauses[clauses.length - 1].length) clauses.push([]); } else clauses[clauses.length - 1].push(t);
@@ -227,6 +279,9 @@ function fillMissing(entry, field, text) {
     entry.fields.item = itemOf(tokens) || (tokens.length ? tokens.join(' ') : undefined);
   } else if (field === 'area') {
     entry.fields.area = areaOf(tokens) || (tokens.length ? tokens.join(' ') : undefined);
+  } else if (field === 'result' && entry.type === 'staff_health') {
+    if (any(tokens, W.negative) || any(tokens, W.no) || any(tokens, W.fit)) entry.fields.result = 'All fit';
+    else if (any(tokens, W.yes) || any(tokens, W.sick)) entry.fields.result = 'Someone unwell';
   } else if (field === 'result') {
     if (any(tokens, W.negative) || any(tokens, W.no)) entry.fields.result = 'None found';
     else if (any(tokens, W.found) || any(tokens, W.yes)) entry.fields.result = 'Found';
@@ -242,6 +297,9 @@ const REQUIRED = {
   cleaning: ['area'],
   handwash: [],
   pest_check: ['result'],
+  discard: ['item'],
+  staff_health: ['result'],
+  oil_change: [],
 };
 const RANGES = { temperature: { fridge_temp: [-40, 30], cooking_temp: [0, 300] }, quantity: { any: [0.001, 10000] } };
 function inRange(entry, field) {
@@ -265,16 +323,17 @@ const QUESTIONS = {
   temperature: { en: 'What was the temperature in degrees?', hi: 'तापमान कितने डिग्री था?' },
   area: { en: 'Which area did you clean?', hi: 'कौन सी जगह साफ की?' },
   result: { en: 'Was anything found? Say yes or no.', hi: 'क्या कुछ मिला? हाँ या नहीं बोलिए।' },
+  resultHealth: { en: 'Is any staff member unwell? Say yes or no.', hi: 'क्या कोई स्टाफ बीमार है? हाँ या नहीं बोलिए।' },
 };
 const BAD_VALUE = { en: 'That number does not look right.', hi: 'यह संख्या सही नहीं लग रही।' };
 function questionFor(entry, field, lang) {
-  const q = QUESTIONS[field][lang === 'hi' ? 'hi' : 'en'];
+  const q = QUESTIONS[field === 'result' && entry.type === 'staff_health' ? 'resultHealth' : field][lang === 'hi' ? 'hi' : 'en'];
   const v = entry.fields[field];
   const bad = v !== undefined && (field === 'temperature' || field === 'quantity');
   return bad ? `${BAD_VALUE[lang === 'hi' ? 'hi' : 'en']} ${q}` : q;
 }
 
-const LABELS = { delivery: 'Delivery', fridge_temp: 'Temperature', cooking_temp: 'Cooked temperature', cleaning: 'Cleaning', handwash: 'Hand wash', pest_check: 'Pest check' };
+const LABELS = { delivery: 'Delivery', fridge_temp: 'Temperature', cooking_temp: 'Cooked temperature', cleaning: 'Cleaning', handwash: 'Hand wash', pest_check: 'Pest check', discard: 'Discarded food', staff_health: 'Staff health', oil_change: 'Oil change' };
 function readBack(entry) {
   const f = entry.fields;
   switch (entry.type) {
@@ -284,6 +343,9 @@ function readBack(entry) {
     case 'cleaning': return `Cleaning done: ${f.area}.`;
     case 'handwash': return 'Hand washing done.';
     case 'pest_check': return `Pest check: ${f.result}.`;
+    case 'discard': return `Discarded: ${f.item}${f.quantity ? ', ' + f.quantity + (f.unit ? ' ' + f.unit : '') : ''}${f.reason && f.reason !== 'Other' ? ', ' + f.reason.toLowerCase() : ''}.`;
+    case 'staff_health': return f.result === 'All fit' ? 'Staff health: all fit.' : 'Staff health: someone unwell.';
+    case 'oil_change': return `${f.item || 'Oil'} changed.`;
     default: return '';
   }
 }
@@ -301,6 +363,7 @@ function flagFor(entry, settings) {
     if (f.temperature < limit) return `Below your set cooked limit of ${limit} C`;
   }
   if (entry.type === 'pest_check' && f.result === 'Found') return 'Pest sighting. Tell the manager.';
+  if (entry.type === 'staff_health' && f.result === 'Someone unwell') return 'Staff unwell. Tell the manager.';
   return null;
 }
 
@@ -311,6 +374,9 @@ const DAILY_CHECKS = [
   { type: 'delivery', label: 'Delivery received', optional: true },
   { type: 'cooking_temp', label: 'Cooked temperature', optional: true },
   { type: 'pest_check', label: 'Pest check', optional: true },
+  { type: 'staff_health', label: 'Staff health', optional: true },
+  { type: 'discard', label: 'Food discarded', optional: true },
+  { type: 'oil_change', label: 'Oil change', optional: true },
 ];
 
 module.exports = { parseUtterance, fillMissing, missingFields, questionFor, readBack, flagFor, DAILY_CHECKS, LABELS, tokenize, W };

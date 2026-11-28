@@ -1,0 +1,10 @@
+{
+  "name": "hangtag",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Voice-first daily records for small kitchens",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js && node test-api.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.13.0" }
+}

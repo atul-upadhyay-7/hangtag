@@ -27,8 +27,8 @@ main button,main input,main select,main a,main .console,main .rep,.sheet{pointer
 #story{position:relative}
 .pin{position:relative;height:100vh;overflow:hidden;padding:0 clamp(18px,4vw,56px)}
 .beats{position:absolute;left:clamp(18px,4vw,56px);bottom:clamp(70px,13vh,140px);right:clamp(18px,4vw,56px)}
-.beat{position:absolute;left:0;bottom:0;max-width:min(760px,92vw);opacity:0}
-.beat h1{font:800 clamp(64px,11.5vw,190px)/.86 var(--disp);letter-spacing:-.055em;margin:0 0 clamp(16px,2.4vw,30px);text-shadow:0 6px 40px #000a}
+.beat{position:absolute;left:0;bottom:0;max-width:min(1100px,92vw);opacity:0}
+.beat h1{font:800 clamp(64px,8.2vw,150px)/.86 var(--disp);letter-spacing:-.055em;margin:0 0 clamp(16px,2.4vw,30px);text-shadow:0 6px 40px #000a}
 .beat h1 .wd{display:inline-block;white-space:nowrap}
 .beat h1 .ch{display:inline-block;will-change:transform}
 .beat p{font:400 clamp(22px,2.6vw,34px)/1.15 var(--serif);font-style:italic;margin:0 0 10px;color:var(--paper);max-width:560px;text-shadow:0 2px 20px #000}
@@ -163,3 +163,16 @@ body.skip #replay{display:inline-block}
 .ctl select{font-size:14px}.fine:empty{display:none}.reply:empty{display:none}
 .console:has(.draft:not([hidden])) .reply{display:none}
 .hdr{background:linear-gradient(#090a09cc,#090a0900);color:#ece6d8}.word{text-shadow:0 1px 14px #000b}
+
+/* accounts, reminders */
+.auth form{display:grid;gap:6px;margin:6px 0 14px}
+.auth form .go{margin-top:12px;justify-self:start}
+.auth-alt{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.anon .work{display:none}.anon .rep{display:none}.anon-note{padding:90px clamp(16px,3vw,40px);font:italic 400 30px var(--serif);color:var(--mute)}
+.work{display:flex;flex-direction:column;width:100%}
+.remind{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.remind button{background:var(--amber);color:#1b1200;border:0;padding:9px 14px;font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.remind button b{font-weight:500;opacity:.7;margin-left:8px}
+.list li.late .st{color:var(--amber)}.list li.late .nm{text-decoration:underline;text-decoration-color:var(--amber);text-decoration-thickness:3px;text-underline-offset:6px}
+.quick button{margin:0}
+#alertNote:empty{display:none}

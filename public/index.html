@@ -36,6 +36,20 @@
   <section id="station">
     <div class="window"><span class="tag" id="railTag"></span></div>
     <div class="console">
+      <div class="auth" id="auth" hidden>
+        <p class="heard">Open your kitchen.</p>
+        <p class="reply" id="authMsg"></p>
+        <form id="authForm">
+          <input id="aName" placeholder="Kitchen name" autocomplete="organization" maxlength="60" hidden>
+          <input id="aEmail" type="email" placeholder="Email" autocomplete="email" required>
+          <input id="aPass" type="password" placeholder="Password" autocomplete="current-password" required minlength="6" maxlength="200">
+          <button class="go" id="aGo" type="submit">Sign in</button>
+        </form>
+        <div class="auth-alt"><button class="lnk" id="aSwap" type="button">New here? Create a kitchen</button><button class="go ghost" id="aGuest" type="button">Try a demo kitchen</button></div>
+        <p class="fine">Each kitchen keeps its own records. Free. No card.</p>
+      </div>
+      <div class="work" id="work">
+      <div class="remind" id="remind" hidden></div>
       <div class="said">
         <p class="heard" id="heard">Say it.</p>
         <p class="reply" id="reply"></p>
@@ -57,12 +71,15 @@
       <div class="typed"><input id="typed" placeholder="or type it" autocomplete="off"><button class="go" id="send" type="button">Send</button></div>
       <div class="ctl"><label>Name<input id="by" value="Cook"></label><label>Lang<select id="lang"><option value="hi-IN">HI</option><option value="en-IN">EN</option></select></label></div>
       <p class="fine" id="support"></p>
+      <p class="fine" id="who"><span id="kName"></span> &middot; <button class="lnk" id="logout" type="button">Sign out</button></p>
+      </div>
     </div>
   </section>
 
   <!-- 3. report -->
   <section id="report">
-    <div class="rep">
+    <p class="anon-note" id="anonNote" hidden>Open a kitchen above to see its day.</p>
+    <div class="rep" id="repBox">
       <div class="rep-l">
         <p class="eyebrow"><span id="dateLine"></span></p>
         <div class="big"><b id="gNum">0</b><i>/</i><b id="gTot">3</b></div>
@@ -76,8 +93,12 @@
           <label>Fridge max &deg;C<input id="limit" type="number" step="1"></label>
           <label>Freezer max &deg;C<input id="limitFz" type="number" step="1"></label>
           <label>Cooked min &deg;C<input id="limitCk" type="number" step="1"></label>
+          <label>Fridge check by<input id="dueFr" type="time"></label>
+          <label>Hand wash by<input id="dueHw" type="time"></label>
+          <label>Cleaning by<input id="dueCl" type="time"></label>
         </div></details>
-        <div class="row2"><button class="go ghost" id="saveLimit" type="button">Save</button><a class="go" id="pdf" href="/api/report.pdf">PDF</a></div>
+        <div class="row2"><button class="go ghost" id="saveLimit" type="button">Save</button><a class="go" id="pdf" href="/api/report.pdf">PDF</a><button class="go ghost" id="wa" type="button">WhatsApp</button><button class="go ghost" id="alerts" type="button">Alerts</button></div>
+        <p class="fine" id="alertNote"></p>
         
       </div>
       <div class="rep-r">

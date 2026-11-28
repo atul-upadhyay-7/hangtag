@@ -6,10 +6,17 @@ const { dailyReport } = require('./pdf');
 const config = require('./config');
 
 const PORT = process.env.PORT || 3000;
-const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'logs.json');
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'hangtag.json');
+let store = require('./store')({ file: DATA_FILE });
+const A = require('./auth');
+let SECRET = process.env.SESSION_SECRET || '';
+const ready = store.init().catch((e) => {
+  // never take the site down because the database is unreachable: fall back to the file store and say so
+  console.error('Database unavailable, using the file store:', e.message);
+  store = require('./store')({ file: DATA_FILE, databaseUrl: '' });
+}).then(() => store.secret()).then((sec) => { SECRET = SECRET || sec; });
 const PUBLIC = path.join(__dirname, 'public');
 const TZ = process.env.TZ || 'Asia/Kolkata';
-const DEFAULTS = { fridgeLimit: 5, freezerLimit: -18, cookLimit: 75 };
 
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
 const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -17,20 +24,6 @@ const today = () => dateFmt.format(new Date());
 const nowTime = () => timeFmt.format(new Date());
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
 
-function load() {
-  try {
-    const db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    db.settings = { ...DEFAULTS, ...(db.settings || {}) };
-    db.entries = Array.isArray(db.entries) ? db.entries : [];
-    return db;
-  } catch (e) { return { settings: { ...DEFAULTS }, entries: [] }; }
-}
-function save(db) {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DATA_FILE); // atomic, so a crash never leaves a half-written file
-}
 function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type || 'application/json', 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -73,79 +66,132 @@ function describe(state, lang) {
   return { entries, unrecognised, status: 'confirm', say };
 }
 
-function checklist(db, date) {
-  const todays = db.entries.filter((e) => e.date === date);
+const DUE = { fridge_temp: 'dueFridge', handwash: 'dueHandwash', cleaning: 'dueCleaning' };
+function checklist(entries, settings, date) {
+  const isToday = date === today(), now = nowTime();
   return P.DAILY_CHECKS.map((c) => {
-    const done = todays.filter((e) => e.type === c.type);
-    return { type: c.type, label: c.label, optional: !!c.optional, done: done.length > 0, count: done.length };
+    const count = entries.filter((e) => e.type === c.type).length;
+    const due = !c.optional && DUE[c.type] ? settings[DUE[c.type]] : null;
+    return { type: c.type, label: c.label, optional: !!c.optional, done: count > 0, count, due, overdue: !!(isToday && due && count === 0 && now >= due) };
   });
 }
 const withSummary = (e) => ({ ...e, summary: P.readBack(e) });
 
+const strip = (k) => ({ id: k.id, name: k.name, email: k.email || null, guest: !!k.guest });
+const crypto = require('crypto');
+const newId = () => crypto.randomBytes(9).toString('hex');
+function login(req, res, k) { A.setCookie(res, 'ht_s', A.makeToken(SECRET, k.id), req, A.DAYS * 86400); }
+const cleanName = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 60);
+const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
+    await ready;
+    if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true, storage: store.kind });
     if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, config);
 
+    // ---- accounts ----
+    if (req.method === 'POST' && url.pathname === '/api/signup') {
+      const { name, email, password } = await readBody(req);
+      const em = String(email || '').trim().toLowerCase();
+      if (!cleanName(name)) return send(res, 400, { error: 'Enter your kitchen name' });
+      if (!A.EMAIL.test(em)) return send(res, 400, { error: 'Enter a valid email' });
+      if (String(password || '').length < 6 || String(password).length > 200) return send(res, 400, { error: 'Password needs at least 6 characters' });
+      if (await store.kitchenByEmail(em)) return send(res, 409, { error: 'That email already has a kitchen. Sign in instead.' });
+      const h = await A.hashPassword(String(password));
+      const k = await store.createKitchen({ id: newId(), name: cleanName(name), email: em, pass: h.hash, salt: h.salt, guest: false, created: Date.now() });
+      login(req, res, k); return send(res, 200, strip(k));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/login') {
+      const { email, password } = await readBody(req);
+      const em = String(email || '').trim().toLowerCase(), key = ip(req) + '|' + em;
+      if (A.limiter.blocked(key)) return send(res, 429, { error: 'Too many tries. Wait ten minutes.' });
+      const k = await store.kitchenByEmail(em);
+      if (!k || !(await A.checkPassword(String(password || ''), k.salt, k.pass))) { A.limiter.fail(key); return send(res, 401, { error: 'Email or password is wrong' }); }
+      A.limiter.clear(key); login(req, res, k); return send(res, 200, strip(k));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/guest') {
+      if ((await store.countGuestsSince(Date.now() - 864e5)) >= 300) return send(res, 429, { error: 'Too many demo kitchens today. Sign up instead.' });
+      const k = await store.createKitchen({ id: newId(), name: 'Demo kitchen', guest: true, created: Date.now() });
+      login(req, res, k); return send(res, 200, strip(k));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/logout') { A.setCookie(res, 'ht_s', '', req, 0); return send(res, 200, { ok: true }); }
+    const kid = A.readToken(SECRET, A.cookieOf(req, 'ht_s'));
+    const kitchen = kid ? await store.kitchen(kid) : null;
+    if (req.method === 'GET' && url.pathname === '/api/me') return send(res, 200, kitchen ? { kitchen: strip(kitchen) } : { kitchen: null });
+
+    // stateless: reading a sentence needs no account
     if (req.method === 'POST' && url.pathname === '/api/parse') {
-      const { text, lang, pending } = await readBody(req);
+      const { text, lang, pending, alts } = await readBody(req);
       const clean = String(text || '').slice(0, 500);
       if (pending && Array.isArray(pending.entries) && Number.isInteger(pending.index) && pending.entries[pending.index] && pending.ask) {
         const entries = pending.entries.slice(0, 10);
         P.fillMissing(entries[pending.index], pending.ask, clean);
         return send(res, 200, describe({ entries, unrecognised: pending.unrecognised || [] }, lang));
       }
-      return send(res, 200, describe(P.parseUtterance(clean), lang));
+      // the mic can return a few guesses; keep the one that makes the most sense
+      let best = P.parseUtterance(clean);
+      (Array.isArray(alts) ? alts.slice(0, 3) : []).forEach((a) => {
+        const r = P.parseUtterance(String(a || '').slice(0, 500));
+        if (r.entries.length > best.entries.length || (r.entries.length === best.entries.length && r.unrecognised.length < best.unrecognised.length)) best = r;
+      });
+      return send(res, 200, describe(best, lang));
     }
+
+    if (url.pathname.startsWith('/api/') && !kitchen) return send(res, 401, { error: 'Sign in first' });
 
     if (req.method === 'POST' && url.pathname === '/api/entries') {
       const { entries, by } = await readBody(req);
       if (!Array.isArray(entries) || !entries.length || entries.length > 10) return send(res, 400, { error: 'No records' });
-      const db = load();
       const recs = [];
       for (const e of entries) {
         if (!e || !P.LABELS[e.type] || !e.fields || P.missingFields(e).length) return send(res, 400, { error: 'Record incomplete' });
         const fields = {};
         Object.entries(e.fields).slice(0, 8).forEach(([k, v]) => { fields[String(k).slice(0, 20)] = typeof v === 'number' ? v : String(v).slice(0, 60); });
-        const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: today(), time: nowTime(), type: e.type, fields, raw: String(e.raw || '').slice(0, 200), by: String(by || 'Cook').slice(0, 40) };
-        rec.flag = P.flagFor(rec, db.settings);
+        const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: today(), time: nowTime(), type: e.type, fields, raw: String(e.raw || '').slice(0, 200), by: String(by || 'Cook').slice(0, 40), flag: null };
+        rec.flag = P.flagFor(rec, kitchen.settings);
         recs.push(rec);
       }
-      db.entries.push(...recs);
-      save(db);
+      await store.addEntries(kitchen.id, recs);
       return send(res, 200, { records: recs.map(withSummary) });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
-      const db = load();
       const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
-      return send(res, 200, { date, isToday: date === today(), settings: db.settings, checklist: checklist(db, date), entries: db.entries.filter((e) => e.date === date).map(withSummary) });
+      const entries = await store.entries(kitchen.id, date);
+      const list = checklist(entries, kitchen.settings, date);
+      return send(res, 200, { date, isToday: date === today(), kitchen: strip(kitchen), settings: kitchen.settings, checklist: list, reminders: list.filter((c) => c.overdue), entries: entries.map(withSummary) });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/settings') {
       const body = await readBody(req);
-      const db = load();
+      const s = { ...kitchen.settings };
       const rules = { fridgeLimit: [-30, 30], freezerLimit: [-40, 0], cookLimit: [30, 120] };
       for (const [k, [lo, hi]] of Object.entries(rules)) {
         if (body[k] === undefined) continue;
         const n = Number(body[k]);
         if (!Number.isFinite(n) || n < lo || n > hi) return send(res, 400, { error: `${k} must be between ${lo} and ${hi}` });
-        db.settings[k] = n;
+        s[k] = n;
       }
-      save(db);
-      return send(res, 200, db.settings);
+      for (const k of ['dueFridge', 'dueHandwash', 'dueCleaning']) {
+        if (body[k] === undefined) continue;
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(body[k]))) return send(res, 400, { error: `${k} must be a time like 10:00` });
+        s[k] = body[k];
+      }
+      await store.saveSettings(kitchen.id, s);
+      return send(res, 200, s);
     }
 
     if (req.method === 'GET' && url.pathname === '/api/report.pdf') {
-      const db = load();
       const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
-      const s = db.settings;
+      const s = kitchen.settings;
+      const entries = await store.entries(kitchen.id, date);
       const pdf = dailyReport({
-        title: config.NAME, date,
+        title: config.NAME, date: `${date}  |  ${kitchen.name}`,
         limits: [`Fridge limit: ${s.fridgeLimit} C   Freezer limit: ${s.freezerLimit} C   Cooked food minimum: ${s.cookLimit} C`, 'Limits are set by the manager of this kitchen. They are not official limits.'],
-        checks: checklist(db, date),
-        records: db.entries.filter((e) => e.date === date).map((e) => ({ time: e.time, check: P.LABELS[e.type], detail: P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), by: e.by, flag: e.flag })),
+        checks: checklist(entries, s, date),
+        records: entries.map((e) => ({ time: e.time, check: P.LABELS[e.type], detail: P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), by: e.by, flag: e.flag })),
         disclaimer: 'This record is a record keeping aid made from what staff reported. It does not certify food safety and is not approved or endorsed by FSSAI.',
       });
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="daily-record-${date}.pdf"` });

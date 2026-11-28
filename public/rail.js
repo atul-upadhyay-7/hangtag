@@ -67,7 +67,7 @@ const fill = new THREE.DirectionalLight(0x9fb4c4, 0.5); fill.position.set(6, 2, 
 scene.add(new THREE.HemisphereLight(0x303432, 0x050505, 0.8));
 
 // ---- tickets ----
-const TYPE = { delivery: 'DELIVERY', fridge_temp: 'TEMPERATURE', cooking_temp: 'COOKED TEMP', cleaning: 'CLEANING', handwash: 'HAND WASH', pest_check: 'PEST CHECK' };
+const TYPE = { delivery: 'DELIVERY', fridge_temp: 'TEMPERATURE', cooking_temp: 'COOKED TEMP', cleaning: 'CLEANING', handwash: 'HAND WASH', pest_check: 'PEST CHECK', discard: 'DISCARDED', staff_health: 'STAFF HEALTH', oil_change: 'OIL CHANGE' };
 function wrap(g, text, x, y, w, lh, maxLines) {
   const words = String(text).split(/\s+/); const lines = []; let line = '';
   for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { lines.push(line); line = wd; } else line = t; }

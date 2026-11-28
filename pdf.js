@@ -54,7 +54,7 @@ class Doc {
 
 // data: { title, date, limits:[str], checks:[{label,done,optional}], records:[{time,check,detail,by,flag}], disclaimer }
 function dailyReport(data) {
-  const INK = [27, 15, 43], PINK = [255, 93, 143], MINT = [109, 242, 194], RED = [215, 38, 61], GREY = [110, 100, 120];
+  const INK = [18, 18, 17], PINK = [214, 205, 185], MINT = [109, 242, 194], RED = [215, 38, 61], GREY = [110, 100, 120];
   const d = new Doc();
   d.rect(0, H - 90, W, 90, INK);
   d.text(40, H - 45, 22, 'F2', data.title, [255, 243, 220]);
