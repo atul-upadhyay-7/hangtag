@@ -83,7 +83,7 @@ button{font:inherit;cursor:pointer}
 .dock{display:none}
 @media (max-width:640px){
   .top{padding:14px 18px}.tabs{display:none}
-  main{padding:4px 18px 100px}
+  main{padding:4px 18px 130px}
   .dock{display:flex;position:fixed;left:12px;right:12px;bottom:12px;background:#26211eee;backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:6px;justify-content:space-around;z-index:5}
   .dock a{flex:1;text-align:center}
   .dock a.on{background:var(--chalk);color:var(--ink);font-weight:700}
