@@ -1,5 +1,7 @@
 # Voice Log
 
+The product name is set in one place, `config.js` (or the `APP_NAME` environment variable).
+
 Kitchen records by voice, for small restaurants, hotels and caterers in India.
 
 A cook says what happened in Hindi, Hinglish or English, for example "milk 10 packets aaya, fridge 3 degree". The app turns it into a record, asks for anything missing, reads the numbers back, and saves it once the cook says yes. The manager sees which daily checks are done or missed and can download a daily PDF.

@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { parseUtterance, fillMissing, missingFields, readBack, flagFor, QUESTIONS, DAILY_CHECKS } = require('./parser');
 const { buildPdf } = require('./pdf');
+const config = require('./config');
 
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'logs.json');
@@ -68,6 +69,7 @@ function reportLines(db, date) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, config);
     if (req.method === 'POST' && url.pathname === '/api/parse') {
       const { text, lang, pending } = await readBody(req);
       if (pending && pending.entry && pending.ask) {
@@ -110,8 +112,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/report.pdf') {
       const db = load();
       const date = url.searchParams.get('date') || today();
-      const pdf = buildPdf('FSSAI Voice Log - Daily Record', reportLines(db, date));
-      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="voicelog-${date}.pdf"` });
+      const pdf = buildPdf(`${config.NAME} - Daily Record`, reportLines(db, date));
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="daily-record-${date}.pdf"` });
       return res.end(pdf);
     }
     // static files
@@ -125,5 +127,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`Voice Log running on ${PORT}`));
+if (require.main === module) server.listen(PORT, () => console.log(`${config.NAME} running on ${PORT}`));
 module.exports = server;

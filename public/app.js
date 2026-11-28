@@ -128,4 +128,5 @@ $('saveLimit').onclick = async () => {
   refresh();
 };
 
+fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME + ' · ' + c.TAGLINE.toLowerCase(); });
 route();
