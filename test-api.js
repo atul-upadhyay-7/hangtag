@@ -80,7 +80,7 @@ server.listen(0, async () => {
     // pdf
     const pdf = await call('GET', '/api/report.pdf');
     const txt = pdf.buf.toString('latin1');
-    ok(pdf.type === 'application/pdf' && txt.startsWith('%PDF-1.4') && txt.trim().endsWith('%%EOF') && txt.includes('Page 1 of 1') && txt.includes('MISSED') && txt.includes('Milk'), 'pdf');
+    ok(pdf.type === 'application/pdf' && txt.startsWith('%PDF-1.4') && txt.trim().endsWith('%%EOF') && txt.includes('1 / 1') && txt.includes('MISSED') && txt.includes('Milk'), 'pdf');
     // survives garbage
     ok((await call('POST', '/api/parse', { text: 12345 })).status === 200, 'garbage body');
     console.log('api tests ok:', n);

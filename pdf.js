@@ -21,13 +21,14 @@ function wrap(s, size, font, maxW) {
 
 class Doc {
   constructor() { this.pages = []; this.newPage(); }
-  newPage() { this.ops = []; this.pages.push(this.ops); this.y = H - 50; }
+  newPage() { this.ops = []; this.pages.push(this.ops); this.y = H - 50; if (this.onPage) this.onPage(this, this.pages.length); }
   text(x, y, size, font, str, color) {
     this.ops.push(`BT ${rgb(color || [0, 0, 0])} rg /${font} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${enc(str)}) Tj ET`);
   }
   rect(x, y, w, h, color) { this.ops.push(`${rgb(color)} rg ${x} ${y} ${w} ${h} re f`); }
-  line(x1, y1, x2, y2, lw, color) { this.ops.push(`${rgb(color || [0, 0, 0])} RG ${lw || 0.5} w ${x1} ${y1} m ${x2} ${y2} l S`); }
-  need(h) { if (this.y - h < 60) this.newPage(); }
+  line(x1, y1, x2, y2, lw, color, dash) { this.ops.push(`${rgb(color || [0, 0, 0])} RG ${lw || 0.5} w ${dash ? '[' + dash + '] 0 d' : '[] 0 d'} ${x1} ${y1} m ${x2} ${y2} l S`); }
+  box(x, y, w, h, lw, color) { this.ops.push(`${rgb(color)} RG ${lw} w [] 0 d ${x} ${y} ${w} ${h} re S`); }
+  need(h) { if (this.y - h < 96) this.newPage(); }
   build() {
     const total = this.pages.length;
     const objs = [];
@@ -38,8 +39,8 @@ class Doc {
     add(`<< /Type /Font /Subtype /Type1 /BaseFont /${FONTS.F2} /Encoding /WinAnsiEncoding >>`);
     add(`<< /Type /Font /Subtype /Type1 /BaseFont /${FONTS.F3} /Encoding /WinAnsiEncoding >>`);
     this.pages.forEach((ops, i) => {
-      const footer = `BT 0.4 0.4 0.4 rg /F1 8 Tf ${W - 110} 28 Td (${enc(`Page ${i + 1} of ${total}`)}) Tj ET`;
-      const content = ops.concat([footer]).join('\n');
+      const footer = this.footer ? this.footer(i + 1, total) : [];
+      const content = ops.concat(footer).join('\n');
       add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${7 + i * 2} 0 R >>`);
       add(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`);
     });
@@ -52,64 +53,101 @@ class Doc {
   }
 }
 
+
 // data: { title, date, limits:[str], checks:[{label,done,optional}], records:[{time,check,detail,by,flag}], disclaimer }
 function dailyReport(data) {
-  const INK = [18, 18, 17], PINK = [214, 205, 185], MINT = [109, 242, 194], RED = [215, 38, 61], GREY = [110, 100, 120];
+  const INK = [14, 14, 13], BONE = [238, 232, 217], CARD = [246, 242, 232], LIME = [210, 255, 58], MUTE = [112, 108, 96], RULE = [186, 178, 158];
+  const M = 44, R = W - 44;
+  const parts = String(data.date).split('  |  ');
+  const dayLine = parts[0], kitchen = parts.slice(1).join(' | ');
   const d = new Doc();
-  d.rect(0, H - 90, W, 90, INK);
-  d.text(40, H - 45, 22, 'F2', data.title, [255, 243, 220]);
-  d.text(40, H - 68, 11, 'F1', 'Daily kitchen record  |  ' + data.date, [255, 243, 220]);
-  d.rect(0, H - 94, W, 4, PINK);
-  d.y = H - 125;
-
-  d.text(40, d.y, 12, 'F2', 'Settings used today', INK); d.y -= 16;
-  data.limits.forEach((l) => { d.text(40, d.y, 10, 'F1', l, GREY); d.y -= 14; });
-  d.y -= 10;
-
-  d.text(40, d.y, 12, 'F2', 'Daily checks', INK); d.y -= 8;
-  d.line(40, d.y, W - 40, d.y, 1, INK); d.y -= 16;
-  data.checks.forEach((c) => {
-    d.need(20);
-    const st = c.done ? 'DONE' : c.optional ? 'not done (optional)' : 'MISSED';
-    const col = c.done ? [12, 122, 90] : c.optional ? GREY : RED;
-    if (c.done) d.rect(40, d.y - 3, 46, 14, MINT);
-    d.text(c.done ? 46 : 40, d.y, 10, 'F2', st.slice(0, 22), col);
-    d.text(150, d.y, 11, 'F1', c.label, INK);
-    d.y -= 18;
-  });
-  d.y -= 10;
-
-  d.need(60);
-  d.text(40, d.y, 12, 'F2', 'Records', INK); d.y -= 8;
-  const cols = [40, 90, 190, 420, 500];
-  const head = () => {
-    d.rect(40, d.y - 4, W - 80, 16, INK);
-    ['Time', 'Check', 'Details', 'By', 'Flag'].forEach((h, i) => d.text(cols[i] + 4, d.y, 9, 'F2', h, [255, 243, 220]));
-    d.y -= 20;
+  const mark = (x, y) => { // the tag: ink block, cut corner look, lime eyelet
+    d.rect(x, y - 16, 26, 22, INK); d.rect(x + 17, y - 5, 5, 5, LIME);
   };
-  head();
-  if (!data.records.length) { d.text(44, d.y, 10, 'F1', 'No records on this date.', GREY); d.y -= 18; }
-  data.records.forEach((r, idx) => {
-    const det = wrap(r.detail, 9.5, 'F1', cols[3] - cols[2] - 8);
-    const flag = r.flag ? wrap(r.flag, 8, 'F2', W - 40 - cols[4] - 6) : [];
-    const h = Math.max(det.length, flag.length, 1) * 12 + 8;
-    d.need(h + 10);
-    if (d.y > H - 150 === false && d.y < 80) { /* page break handled by need() */ }
-    if (idx % 2 === 0) d.rect(40, d.y - h + 12, W - 80, h, [250, 244, 236]);
-    d.text(cols[0] + 4, d.y, 9.5, 'F3', r.time, INK);
-    d.text(cols[1] + 4, d.y, 9.5, 'F2', r.check.slice(0, 18), INK);
-    det.forEach((l, i) => d.text(cols[2] + 4, d.y - i * 12, 9.5, 'F1', l, INK));
-    d.text(cols[3] + 4, d.y, 9.5, 'F1', String(r.by).slice(0, 14), INK);
-    flag.forEach((l, i) => d.text(cols[4] + 4, d.y - i * 12, 8, 'F2', l, RED));
-    d.y -= h;
+  d.onPage = (doc, n) => {
+    doc.ops.push(`${rgb(BONE)} rg 0 0 ${W} ${H} re f`);
+    if (n === 1) return;
+    mark(M, H - 42);
+    doc.text(M + 36, H - 41, 11, 'F2', data.title.toUpperCase(), INK);
+    doc.text(R - width(dayLine + '  ' + kitchen, 8.5, 'F3'), H - 41, 8.5, 'F3', dayLine + '  ' + kitchen, MUTE);
+    doc.line(M, H - 54, R, H - 54, 0.8, INK);
+    doc.y = H - 78;
+  };
+  d.footer = (n, total) => {
+    const o = [];
+    o.push(`${rgb(INK)} RG 0.8 w [] 0 d ${M} 78 m ${R} 78 l S`);
+    const lines = wrap(data.disclaimer, 7.5, 'F1', W - 2 * M - 70);
+    lines.forEach((l, i) => o.push(`BT ${rgb(MUTE)} rg /F1 7.5 Tf ${M} ${64 - i * 10} Td (${enc(l)}) Tj ET`));
+    o.push(`BT ${rgb(INK)} rg /F3 8 Tf ${R - 52} 64 Td (${enc(`${n} / ${total}`)}) Tj ET`);
+    return o;
+  };
+  d.pages.length = 0; d.newPage();
+
+  // masthead
+  mark(M, H - 42);
+  d.text(M + 38, H - 49, 20, 'F2', data.title.toUpperCase(), INK);
+  d.text(M, H - 92, 11, 'F1', 'Daily kitchen record', MUTE);
+  d.text(R - width(dayLine, 10, 'F3'), H - 49, 10, 'F3', dayLine, INK);
+  d.text(R - width(kitchen, 10, 'F2'), H - 66, 10, 'F2', kitchen, INK);
+  d.line(M, H - 102, R, H - 102, 1.6, INK);
+  d.y = H - 126;
+
+  // limits line
+  d.text(M, d.y, 7.5, 'F2', 'LIMITS SET BY THIS KITCHEN', MUTE); d.y -= 13;
+  const lim = String(data.limits[0] || '').split(/\s{2,}/).filter(Boolean);
+  let lx = M; lim.forEach((l) => { d.text(lx, d.y, 9.5, 'F3', l, INK); lx += width(l, 9.5, 'F3') + 22; });
+  d.y -= 12; d.text(M, d.y, 8, 'F1', 'Not official FSSAI figures.', MUTE); d.y -= 26;
+
+  // checks: count and grid
+  const req = data.checks.filter((c) => !c.optional), done = req.filter((c) => c.done).length;
+  d.text(M, d.y, 8, 'F2', 'DAILY CHECKS', MUTE);
+  d.text(M, d.y - 40, 40, 'F2', `${done}/${req.length}`, INK);
+  d.text(M + 78 + String(done).length * 4, d.y - 38, 9, 'F1', 'required checks done', MUTE);
+  const gx = 250, colW = (R - gx) / 2, rowH = 17;
+  const half = Math.ceil(data.checks.length / 2);
+  data.checks.forEach((c, i) => {
+    const cx = gx + Math.floor(i / half) * colW, cy = d.y - 6 - (i % half) * rowH;
+    if (c.done) { d.rect(cx, cy - 2, 9, 9, INK); d.rect(cx + 3, cy + 1, 3, 3, LIME); }
+    else if (c.optional) d.box(cx + 0.5, cy - 1.5, 8, 8, 0.7, MUTE);
+    else { d.box(cx + 0.5, cy - 1.5, 8, 8, 1.4, INK); d.line(cx + 2, cy, cx + 7, cy + 5, 1.2, INK); }
+    d.text(cx + 15, cy, 9.5, c.done || !c.optional ? 'F2' : 'F1', c.label, c.optional && !c.done ? MUTE : INK);
+    if (!c.done && !c.optional) d.text(cx + 15 + width(c.label, 9.5, 'F2') + 6, cy, 7, 'F2', 'MISSED', INK);
+  });
+  d.y -= 6 + half * rowH + 22;
+
+  // records
+  const flagged = data.records.filter((r) => r.flag).length;
+  d.need(60);
+  d.text(M, d.y, 8, 'F2', 'RECORDS', MUTE);
+  d.text(M + 56, d.y, 8, 'F3', `${data.records.length} logged${flagged ? ', ' + flagged + ' flagged' : ''}`, INK);
+  d.y -= 10; d.line(M, d.y, R, d.y, 1.6, INK); d.y -= 6;
+  if (!data.records.length) { d.text(M, d.y - 14, 10, 'F1', 'No records on this date.', MUTE); d.y -= 30; }
+  const tx = M + 54, bx = R - 78;
+  data.records.forEach((r) => {
+    const det = wrap(r.detail, 9.5, 'F1', bx - tx - 10);
+    const fl = r.flag ? wrap(r.flag, 8.5, 'F2', R - tx - 60) : [];
+    const h = 14 + det.length * 12 + (fl.length ? fl.length * 11 + 8 : 0) + 8;
+    d.need(h + 4);
+    const top = d.y;
+    if (r.flag) { d.rect(M, top - h, R - M, h, CARD); d.rect(M, top - h, 4, h, INK); }
+    d.text(M + 10, top - 13, 9, 'F3', r.time, INK);
+    d.text(tx, top - 13, 10.5, 'F2', r.check, INK);
+    det.forEach((l, i) => d.text(tx, top - 26 - i * 12, 9.5, 'F1', l, INK));
+    d.text(R - 6 - width(String(r.by).slice(0, 16), 9, 'F1'), top - 13, 9, 'F1', String(r.by).slice(0, 16), MUTE);
+    if (fl.length) {
+      const fy = top - 26 - det.length * 12 - 4;
+      d.rect(tx, fy - 9, 34, 12, INK); d.text(tx + 5, fy - 6, 7, 'F2', 'FLAG', LIME);
+      fl.forEach((l, i) => d.text(tx + 42, fy - 6 - i * 11, 8.5, 'F2', l, INK));
+    }
+    d.y = top - h;
+    d.line(M, d.y, R, d.y, 0.6, RULE, '2 2');
   });
 
-  d.need(110); d.y -= 24;
-  d.text(40, d.y, 11, 'F2', 'Manager review', INK); d.y -= 30;
-  d.line(40, d.y, 280, d.y, 0.8, INK); d.line(320, d.y, 555, d.y, 0.8, INK);
-  d.text(40, d.y - 12, 8, 'F1', 'Name and signature', GREY); d.text(320, d.y - 12, 8, 'F1', 'Date', GREY);
-  d.y -= 40;
-  wrap(data.disclaimer, 8.5, 'F1', W - 80).forEach((l) => { d.need(14); d.text(40, d.y, 8.5, 'F1', l, GREY); d.y -= 11; });
+  // sign-off
+  d.need(90); d.y -= 30;
+  d.text(M, d.y, 8, 'F2', 'MANAGER REVIEW', MUTE); d.y -= 34;
+  d.line(M, d.y, 290, d.y, 0.8, INK); d.line(330, d.y, R, d.y, 0.8, INK);
+  d.text(M, d.y - 11, 7.5, 'F1', 'Name and signature', MUTE); d.text(330, d.y - 11, 7.5, 'F1', 'Date', MUTE);
   return d.build();
 }
 

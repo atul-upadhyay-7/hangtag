@@ -8,6 +8,7 @@ const config = require('./config');
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'hangtag.json');
 const kcache = new Map();
+const detailOf = (e) => { const t = P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e); return e.type === 'fridge_temp' && e.fields && e.fields.appliance ? e.fields.appliance + ': ' + t.replace(/^[a-z]/, (c) => c.toLowerCase()) : t; };
 let store = require('./store')({ file: DATA_FILE });
 const A = require('./auth');
 let SECRET = process.env.SESSION_SECRET || '';
@@ -190,7 +191,7 @@ const server = http.createServer(async (req, res) => {
       const entries = await store.entries(kitchen.id, date);
       const cell = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
       const rows = [['Date', 'Time', 'Check', 'Detail', 'Recorded by', 'Flag'].map(cell).join(',')];
-      entries.forEach((e) => rows.push([e.date, e.time, P.LABELS[e.type], P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), e.by, e.flag || ''].map(cell).join(',')));
+      entries.forEach((e) => rows.push([e.date, e.time, P.LABELS[e.type], detailOf(e), e.by, e.flag || ''].map(cell).join(',')));
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="daily-record-${date}.csv"`, 'Cache-Control': 'no-store' });
       return res.end('\ufeff' + rows.join('\r\n') + '\r\n');
     }
@@ -203,7 +204,7 @@ const server = http.createServer(async (req, res) => {
         title: config.NAME, date: `${date}  |  ${kitchen.name}`,
         limits: [`Fridge limit: ${s.fridgeLimit} C   Freezer limit: ${s.freezerLimit} C   Cooked food minimum: ${s.cookLimit} C`, 'Limits are set by the manager of this kitchen. They are not official limits.'],
         checks: checklist(entries, s, date),
-        records: entries.map((e) => ({ time: e.time, check: P.LABELS[e.type], detail: P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), by: e.by, flag: e.flag })),
+        records: entries.map((e) => ({ time: e.time, check: P.LABELS[e.type], detail: detailOf(e), by: e.by, flag: e.flag })),
         disclaimer: 'This record is a record keeping aid made from what staff reported. It does not certify food safety and is not approved or endorsed by FSSAI.',
       });
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="daily-record-${date}.pdf"` });
