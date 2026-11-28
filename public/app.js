@@ -38,7 +38,7 @@ function initStory() {
   storyTL.to(Rail.pose, { p: 1, duration: 4, ease: 'none' }, 0);
 }
 window.addEventListener('rail-ready', async () => { await firstRefresh; Rail.setTickets(railList()); initStory(); }, { once: true });
-$('replay').onclick = () => { sessionStorage.removeItem('vl-seen'); location.hash = ''; location.reload(); };
+$('replay').onclick = () => { sessionStorage.removeItem('vl-seen'); history.scrollRestoration = 'manual'; window.scrollTo(0, 0); history.replaceState(null, '', location.pathname); location.reload(); };
 
 function revealOnScroll() {
   if (reduce || !gsap) return;
@@ -275,6 +275,10 @@ function railList() {
 function tween(el, to, ms) { if (reduce || !gsap) { el.textContent = to; return; } const o = { v: +el.textContent || 0 }; gsap.to(o, { v: to, duration: ms / 1000, ease: 'kitchen', onUpdate: () => { el.textContent = Math.round(o.v); } }); }
 async function ensureFonts() { try { await Promise.all(['800 40px "Bricolage Grotesque"', '500 20px "JetBrains Mono"', '400 30px "Instrument Serif"'].map((f) => document.fonts.load(f))); } catch (e) { /* use fallbacks */ } }
 
+async function loadWeek() {
+  const w = await api('/api/week'); if (!w) return;
+  $('week').innerHTML = w.days.map((x) => `<li class="${x.flagged ? 'wf' : ''}"><span class="wd">${new Date(x.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' })}</span><span class="wn">${x.done}/${x.total}</span><span class="wt">${x.logged ? (x.flagged ? x.flagged + ' flagged' : 'no flags') : 'nothing logged'}${x.logged && x.late ? ' · ' + x.late + ' late' : ''}</span></li>`).join('');
+}
 async function refresh(newIds) {
   const d = await api('/api/dashboard' + (viewDate ? '?date=' + viewDate : ''));
   if (!d) return;
@@ -304,6 +308,7 @@ async function refresh(newIds) {
   $('ledgerSub').textContent = d.entries.length ? '· ' + d.entries.length : '';
   $('timeline').innerHTML = d.entries.length ? d.entries.slice().reverse().map((e) => `<li><span class="tm">${esc(e.time)}</span><div><span class="ty">${esc(TITLE[e.type] || e.type)} · ${esc(e.by)}</span><div class="sm">${esc(e.summary)}</div>${e.flag ? `<span class="fl">${esc(e.flag)}</span>` : ''}</div></li>`).join('') : '<li class="empty">Nothing logged for this day.</li>';
   $('railTag').textContent = d.entries.length ? `${d.entries.length}` : 'sample';
+  loadWeek();
   if (window.Rail) { await ensureFonts(); Rail.setTickets(railList()); }
 }
 $('datePick').onchange = () => { viewDate = $('datePick').value; refresh(); };
@@ -344,7 +349,7 @@ $('wa').onclick = () => {
 
 // ================= accounts =================
 let signup = false;
-function showAuth(msg) { kitchen = null; document.body.classList.add('anon'); $('auth').hidden = false; $('anonNote').hidden = false; $('authMsg').textContent = msg || ''; $('repBox').hidden = true; showReminders([]); entriesToday = []; window.Rail && Rail.setTickets(SAMPLE); }
+function showAuth(msg) { kitchen = null; $('whoChip').hidden = true; document.body.classList.add('anon'); $('auth').hidden = false; $('anonNote').hidden = false; $('authMsg').textContent = msg || ''; $('repBox').hidden = true; showReminders([]); entriesToday = []; window.Rail && Rail.setTickets(SAMPLE); }
 function authMode(su) { signup = su; $('aName').hidden = !su; $('aName').required = su; $('aGo').textContent = su ? 'Create kitchen' : 'Sign in'; $('aSwap').textContent = su ? 'Have a kitchen? Sign in' : 'New here? Create a kitchen'; $('aPass').autocomplete = su ? 'new-password' : 'current-password'; $('authMsg').textContent = ''; }
 $('aSwap').onclick = () => authMode(!signup);
 async function authCall(path, body) {
@@ -354,10 +359,10 @@ async function authCall(path, body) {
 }
 $('authForm').onsubmit = (e) => { e.preventDefault(); authCall(signup ? '/api/signup' : '/api/login', { name: $('aName').value, email: $('aEmail').value, password: $('aPass').value }); };
 $('aGuest').onclick = () => authCall('/api/guest', {});
-$('logout').onclick = async () => { await fetch('/api/logout', post({})); showAuth(''); authMode(false); };
+$('logout').onclick = $('logout2').onclick = async () => { await fetch('/api/logout', post({})); showAuth(''); authMode(false); };
 async function enter(k) {
   kitchen = k; document.body.classList.remove('anon'); $('auth').hidden = true; $('anonNote').hidden = true; $('repBox').hidden = false;
-  $('kName').textContent = k.name + (k.guest ? ' (demo)' : ''); $('aPass').value = ''; viewDate = ''; notified = new Set();
+  $('kName').textContent = k.name + (k.guest ? ' (demo, clears in 6 hours)' : ''); $('whoName').textContent = k.guest ? 'Demo kitchen' : k.name; $('whoTag').hidden = !k.guest; $('whoChip').hidden = false; $('aPass').value = ''; viewDate = ''; notified = new Set();
   await refresh();
 }
 async function boot() {

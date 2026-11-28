@@ -178,3 +178,17 @@ body.skip #replay{display:inline-block}
 #alertNote:empty{display:none}
 
 #tiles li.flagged .st{color:var(--amber)}
+.week{list-style:none;margin:10px 0 0;padding:0}
+.week li{display:grid;grid-template-columns:72px 52px 1fr;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px dashed #ffffff26}
+.week .wd{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.week .wn{font:500 20px var(--disp);letter-spacing:-.02em}
+.week .wt{font:400 14px var(--mono);color:var(--mute)}
+.week li.wf .wt{color:var(--paper)}
+.week li.wf .wn{box-shadow:inset 3px 0 0 var(--acid);padding-left:8px}
+.wk-l{font:500 11px var(--mono);letter-spacing:.14em;color:var(--acid);margin-left:12px;text-decoration:none}
+.who{display:inline-flex;align-items:center;gap:8px;background:#090a09cc;border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 14px;font:500 12px var(--mono);letter-spacing:.06em}
+.who[hidden]{display:none}
+.who b{font-weight:500;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who em{font-style:normal;background:var(--acid);color:var(--ink);border-radius:999px;padding:2px 8px;font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+.who button{padding:6px 12px!important}
+@media(max-width:700px){.hdr nav button#replay{display:none}.who b{max-width:13ch}}

@@ -12,8 +12,8 @@ async function checkPassword(password, salt, hash) {
 
 const DAYS = 30;
 const sign = (secret, body) => crypto.createHmac('sha256', secret).update(body).digest('hex').slice(0, 40);
-function makeToken(secret, kitchenId) {
-  const body = kitchenId + '.' + (Date.now() + DAYS * 864e5).toString(36);
+function makeToken(secret, kitchenId, days) {
+  const body = kitchenId + '.' + (Date.now() + (days || DAYS) * 864e5).toString(36);
   return body + '.' + sign(secret, body);
 }
 function readToken(secret, token) {

@@ -17,7 +17,7 @@
 
 <header class="hdr">
   <a class="word" href="#top" id="brandName">Hangtag</a>
-  <nav><a href="#station" data-nav="station">Station</a><a href="#report" data-nav="report">Report</a><button id="replay" type="button">Intro</button></nav>
+  <nav><a href="#station" data-nav="station">Station</a><a href="#report" data-nav="report">Report</a><button id="replay" type="button">Intro</button><span class="who" id="whoChip" hidden><b id="whoName"></b><em id="whoTag" hidden>Demo</em><button id="logout2" type="button">Sign out</button></span></nav>
 </header>
 
 <main id="top">
@@ -108,6 +108,8 @@
       <div class="rep-r">
         
         <ul class="list" id="tiles"></ul>
+        <p class="eyebrow" style="margin-top:44px">Last 7 days <a id="csvWk" class="wk-l" href="/api/report.csv?days=7">CSV</a></p>
+        <ol class="week" id="week"></ol>
         <p class="eyebrow" style="margin-top:44px"><span id="ledgerSub"></span></p>
         <ol class="ledger" id="timeline"></ol>
       </div>

@@ -77,12 +77,25 @@ function checklist(entries, settings, date) {
     return { type: c.type, label: c.label, optional: !!c.optional, done: count > 0, count, due, overdue: !!(isToday && due && count === 0 && now >= due) };
   });
 }
+
+const dayList = (n) => { const out = []; const base = new Date(today() + 'T12:00:00Z'); for (let i = 0; i < n; i++) out.push(new Date(base.getTime() - i * 864e5).toISOString().slice(0, 10)); return out; };
+function dayStats(entries, settings, date) {
+  const list = checklist(entries, settings, date), req = list.filter((c) => !c.optional);
+  const late = req.filter((c) => {
+    if (!c.due) return false;
+    const first = entries.filter((e) => e.type === c.type).map((e) => e.time).sort()[0];
+    if (first) return first > c.due;
+    return date !== today() || nowTime() >= c.due;
+  }).length;
+  return { date, done: req.filter((c) => c.done).length, total: req.length, flagged: entries.filter((e) => e.flag).length, late, logged: entries.length };
+}
 const withSummary = (e) => ({ ...e, summary: P.readBack(e) });
 
 const strip = (k) => ({ id: k.id, name: k.name, email: k.email || null, guest: !!k.guest });
 const crypto = require('crypto');
 const newId = () => crypto.randomBytes(9).toString('hex');
-function login(req, res, k) { A.setCookie(res, 'ht_s', A.makeToken(SECRET, k.id), req, A.DAYS * 86400); }
+const GUEST_DAYS = 0.25; // demo kitchens sign out after 6 hours
+function login(req, res, k) { const d = k.guest ? GUEST_DAYS : A.DAYS; A.setCookie(res, 'ht_s', A.makeToken(SECRET, k.id, d), req, Math.round(d * 86400)); }
 const cleanName = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 60);
 const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
@@ -186,13 +199,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, s);
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/week') {
+      const days = dayList(7), all = await Promise.all(days.map((d) => store.entries(kitchen.id, d)));
+      return send(res, 200, { days: days.map((d, i) => dayStats(all[i], kitchen.settings, d)) });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/report.csv') {
       const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
-      const entries = await store.entries(kitchen.id, date);
+      const span = url.searchParams.get('days') === '7' ? dayList(7).reverse() : [date];
+      const entries = (await Promise.all(span.map((d) => store.entries(kitchen.id, d)))).flat();
       const cell = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
       const rows = [['Date', 'Time', 'Check', 'Detail', 'Recorded by', 'Flag'].map(cell).join(',')];
       entries.forEach((e) => rows.push([e.date, e.time, P.LABELS[e.type], detailOf(e), e.by, e.flag || ''].map(cell).join(',')));
-      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="daily-record-${date}.csv"`, 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${span.length > 1 ? 'week-record-' + span[0] + '-to-' + span[6] : 'daily-record-' + date}.csv"`, 'Cache-Control': 'no-store' });
       return res.end('\ufeff' + rows.join('\r\n') + '\r\n');
     }
 
