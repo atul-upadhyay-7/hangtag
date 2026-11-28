@@ -8,11 +8,13 @@ const el = document.getElementById('gl');
 const LOW = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: el, antialias: !LOW && devicePixelRatio < 2.5, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: el, antialias: devicePixelRatio < 2.5, powerPreference: 'high-performance' });
 } catch (e) { document.documentElement.classList.add('no-gl'); window.Rail = null; throw e; }
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let dprCap = LOW ? 1.5 : 1.75;
-renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
+let dprCap = LOW ? 3 : 2;
+let curPR = Math.min(devicePixelRatio, dprCap);
+renderer.setPixelRatio(curPR);
+const MAXA = renderer.capabilities.getMaxAnisotropy();
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.setClearColor(0x090a09);
@@ -28,7 +30,7 @@ const RAIL_Y = 3.0, TW = 1.5, TH = 2.1, L = TH * 0.78;
 
 // ---- kitchen wall: dark tile with grout ----
 function tileTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d'); g.scale(2, 2);
   g.fillStyle = '#050605'; g.fillRect(0, 0, 512, 512);
   const tw = 128, th = 64;
   for (let y = 0; y < 8; y++) for (let x = -1; x < 5; x++) {
@@ -39,7 +41,7 @@ function tileTexture() {
     gr.addColorStop(0, 'rgba(255,255,255,.07)'); gr.addColorStop(.35, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(x * tw + ox + 2, y * th + 2, tw - 4, th - 4);
   }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 3.5); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 3.5); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAXA;
   return t;
 }
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 24), new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.32, metalness: 0.1, envMapIntensity: 0.9 }));
@@ -72,7 +74,7 @@ function wrap(g, text, x, y, w, lh) {
   g.fillText(line, x, y); return y + lh;
 }
 function ticketTexture(d, serial) {
-  const W = 512, H = Math.round(512 * TH / TW), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const W = 512, H = Math.round(512 * TH / TW), S = 2, c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.scale(S, S);
   g.fillStyle = '#ece6d8'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(60,50,30,${Math.random() * 0.05})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
   g.fillStyle = '#121211';
@@ -90,7 +92,7 @@ function ticketTexture(d, serial) {
   g.fillStyle = '#121211';
   for (let x = 34, i = 0; x < W - 40; i++) { const w = 2 + ((i * 7 + serial) % 4); g.fillRect(x, H - 56, w, 24); x += w + 2 + ((i * 3) % 3); }
   if (d.sample) { g.save(); g.translate(W / 2, H / 2 + 60); g.rotate(-0.38); g.strokeStyle = 'rgba(18,18,17,.55)'; g.lineWidth = 5; g.strokeRect(-130, -42, 260, 84); g.fillStyle = 'rgba(18,18,17,.55)'; g.font = '800 54px "Bricolage Grotesque"'; g.textAlign = 'center'; g.fillText('SAMPLE', 0, 18); g.restore(); }
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; return tx;
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = MAXA; return tx;
 }
 function ticketShape() {
   const s = new THREE.Shape(), n = 14, w = TW, h = TH;
@@ -192,14 +194,15 @@ addEventListener('pointermove', (ev) => {
   const p = worldAt(ev); if (!p) return;
   const now = performance.now();
   if (grab) {
-    const th = Math.asin(Math.max(-1, Math.min(1, (p.x - grab.group.position.x) / L)));
+    const th = Math.max(-0.8, Math.min(0.8, Math.asin(Math.max(-1, Math.min(1, (p.x - grab.group.position.x) / L)))));
     vel = (th - grab.th) / Math.max(0.008, (now - last.t) / 1000); grab.th = th; grab.w = 0; last.t = now; return;
   }
   const dt = (now - lastMove.t) / 1000; const vx = dt > 0 && dt < 0.2 ? (p.x - lastMove.x) / dt : 0; lastMove = { x: p.x, t: now };
   if (Math.abs(vx) > 0.5 && p.y > RAIL_Y - TH && p.y < RAIL_Y) tickets.forEach((t) => { if (Math.abs(t.x - p.x) < TW * 0.6) { t.w += Math.max(-1.3, Math.min(1.3, vx * 0.2)); kick(t, vx * 0.05); } });
 });
 el.addEventListener('pointerdown', (ev) => { if (!railLive()) return; const t = hit(ev); if (t) { grab = t; t.dragging = true; last.t = performance.now(); vel = 0; document.body.classList.add('grabbing'); } });
-addEventListener('pointerup', () => { if (grab) { grab.dragging = false; grab.w = Math.max(-4, Math.min(4, vel)); kick(grab, grab.w * 0.12); grab = null; document.body.classList.remove('grabbing'); } });
+const release = () => { if (grab) { grab.dragging = false; grab.w = Math.max(-4, Math.min(4, vel)); kick(grab, grab.w * 0.12); grab = null; document.body.classList.remove('grabbing'); } };
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
 function railLive() { return el.style.pointerEvents !== 'none'; }
 
 // ---- camera: tied to scroll (story) and to the station pose ----
@@ -225,11 +228,20 @@ function frame(now) {
   const dt = Math.max(0.001, Math.min(0.033, (now - t0) / 1000)); t0 = now; tm += dt;
   if (!reduce) step(dt, tm); else tickets.forEach((t) => { t.group.rotation.set(0, 0, 0); });
   const c0 = performance.now(); place(); renderer.render(scene, camera); perf.n++; perf.ms += performance.now() - c0;
-  if (dt >= 0.033 * 0.99) { if (++slow === 40) { renderer.setPixelRatio(Math.max(0.85, Math.min(devicePixelRatio, dprCap) * 0.7)); lamp.shadow.mapSize.set(768, 768); lamp.shadow.map && lamp.shadow.map.dispose(); lamp.shadow.map = null; layoutCamera(); } } else slow = Math.max(0, slow - 2);
+  adapt(now);
   if (running && !covered) requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) { t0 = performance.now(); requestAnimationFrame(frame); } });
-let slow = 0;
+let slow = 0, prevT = 0, born = performance.now();
+// quality only drops when frames really are slow: under about 36 fps for 90 frames in a row
+function adapt(now) {
+  const raw = prevT ? now - prevT : 16; prevT = now;
+  if (now - born < 3000 || raw > 250) return;       // warm-up and tab switches do not count
+  if (raw > 28) slow++; else slow = Math.max(0, slow - 3);
+  if (slow >= 90 && curPR > 1) {
+    slow = 0; curPR = Math.max(1, curPR * 0.8); renderer.setPixelRatio(curPR); layoutCamera();
+  }
+}
 const perf = { n: 0, ms: 0 }; window.__perf = perf;
 // the report page is opaque and covers the canvas, so stop drawing while it is on screen
 const rep = document.getElementById('report');

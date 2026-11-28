@@ -13,7 +13,7 @@ button,input,select{font:inherit;color:inherit}
 a{color:inherit}
 #gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;touch-action:pan-y}
 .no-gl #gl{display:none}
-.hdr{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:calc(16px + env(safe-area-inset-top)) clamp(16px,3vw,40px) 12px;mix-blend-mode:normal;pointer-events:none}
+.hdr{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:calc(16px + env(safe-area-inset-top)) clamp(16px,3vw,40px) 12px;pointer-events:none}
 .hdr>*{pointer-events:auto}
 .word{font:800 22px/1 var(--disp);letter-spacing:-.03em;text-decoration:none}
 .hdr nav{display:flex;gap:6px;align-items:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
@@ -162,3 +162,4 @@ body.skip #replay{display:inline-block}
 .more summary::-webkit-details-marker{display:none}.more[open] summary{margin-bottom:12px}
 .ctl select{font-size:14px}.fine:empty{display:none}.reply:empty{display:none}
 .console:has(.draft:not([hidden])) .reply{display:none}
+.hdr{background:linear-gradient(#090a09cc,#090a0900);color:#ece6d8}.word{text-shadow:0 1px 14px #000b}
