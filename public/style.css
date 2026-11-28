@@ -36,7 +36,7 @@ main button,main input,main select,main a,main .console,main .rep,.sheet{pointer
 .beat mark{background:var(--paper);color:var(--ink);padding:0 5px;margin:0 1px}
 .idx{position:absolute;right:clamp(18px,4vw,56px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;letter-spacing:.2em;color:var(--mute)}
 .idx i{display:block;width:2px;height:120px;background:#ffffff22;position:relative}
-.idx b{position:absolute;left:0;top:0;width:2px;height:0;background:var(--paper)}
+.idx b{position:absolute;left:0;top:0;width:2px;height:100%;transform:scaleY(0);transform-origin:top;background:var(--paper)}
 .cue{position:absolute;left:clamp(18px,4vw,56px);bottom:24px;display:flex;gap:12px;align-items:center;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
 .cue i{display:block;width:44px;height:1px;background:var(--mute);transform-origin:left;animation:cue 2s var(--ease) infinite}
 @keyframes cue{0%{transform:scaleX(0)}60%{transform:scaleX(1)}100%{transform:scaleX(1);opacity:0}}

@@ -11,7 +11,7 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas: el, antialias: devicePixelRatio < 2.5, powerPreference: 'high-performance' });
 } catch (e) { document.documentElement.classList.add('no-gl'); window.Rail = null; throw e; }
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-let dprCap = LOW ? 3 : 2;
+let dprCap = LOW ? 2.25 : 2;
 let curPR = Math.min(devicePixelRatio, dprCap);
 renderer.setPixelRatio(curPR);
 const MAXA = renderer.capabilities.getMaxAnisotropy();
@@ -61,7 +61,7 @@ rail.rotation.z = Math.PI / 2; rail.position.set(0, RAIL_Y, 0.15); rail.castShad
 // ---- lights: one warm lamp over the pass, cool fill ----
 const lamp = new THREE.SpotLight(0xfff1dc, 260, 30, 0.62, 0.8, 1.6);
 lamp.position.set(-1.5, 8.5, 6); lamp.target.position.set(0, 1.8, 0);
-lamp.castShadow = true; lamp.shadow.mapSize.set(LOW ? 1024 : 1536, LOW ? 1024 : 1536); lamp.shadow.bias = -0.0004; lamp.shadow.radius = 5; lamp.shadow.normalBias = 0.02;
+lamp.castShadow = true; lamp.shadow.mapSize.set(LOW ? 768 : 1024, LOW ? 768 : 1024); lamp.shadow.bias = -0.0004; lamp.shadow.radius = 5; lamp.shadow.normalBias = 0.02;
 scene.add(lamp, lamp.target);
 const fill = new THREE.DirectionalLight(0x9fb4c4, 0.5); fill.position.set(6, 2, 5); scene.add(fill);
 scene.add(new THREE.HemisphereLight(0x303432, 0x050505, 0.8));
@@ -227,7 +227,7 @@ function place() {
   const sway = -3.6 * (1 - ss(0.82, 1, p)) * (narrow ? 0.45 : 1);
   camera.position.set(sway, y, z); camera.lookAt(sway * 0.35, look, 0);
 }
-addEventListener('resize', () => { layoutCamera(); place(); });
+let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { layoutCamera(); place(); }); });
 layoutCamera(); place();
 
 let t0 = performance.now(), running = true, tm = 0;
@@ -244,8 +244,8 @@ let slow = 0, prevT = 0, born = performance.now();
 function adapt(now) {
   const raw = prevT ? now - prevT : 16; prevT = now;
   if (now - born < 3000 || raw > 250) return;       // warm-up and tab switches do not count
-  if (raw > 28) slow++; else slow = Math.max(0, slow - 3);
-  if (slow >= 90 && curPR > 1) {
+  if (raw > 24) slow++; else slow = Math.max(0, slow - 3);
+  if (slow >= 40 && curPR > 1) {
     slow = 0; curPR = Math.max(1, curPR * 0.8); renderer.setPixelRatio(curPR); layoutCamera();
   }
 }

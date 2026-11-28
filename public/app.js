@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const gsap = window.gsap;
-if (gsap) gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
+if (gsap) { gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase); ScrollTrigger.config({ ignoreMobileResize: true }); gsap.ticker.lagSmoothing(0); }
 const TITLE = { delivery: 'Delivery', fridge_temp: 'Temperature', cooking_temp: 'Cooked temp', cleaning: 'Cleaning', handwash: 'Hand wash', pest_check: 'Pest check', discard: 'Discarded', staff_health: 'Staff health', oil_change: 'Oil change' };
 const QUICK = [['fridge_temp', 'Temperature'], ['cleaning', 'Cleaning'], ['handwash', 'Hand wash'], ['delivery', 'Delivery'], ['cooking_temp', 'Cooked temp'], ['pest_check', 'Pest check'], ['discard', 'Discarded'], ['staff_health', 'Staff health'], ['oil_change', 'Oil change']];
 
@@ -22,11 +22,11 @@ function initStory() {
   const beats = [...document.querySelectorAll('.beat')];
   beats.forEach((b) => { const h = b.querySelector('h1'); b._split = SplitText.create(h, { type: 'words,chars', wordsClass: 'wd', charsClass: 'ch' }); });
   Rail.pose.p = 0;
-  storyTL = gsap.timeline({ defaults: { ease: 'kitchen' }, scrollTrigger: { trigger: '#story', start: 'top top', end: '+=360%', pin: '.pin', scrub: 0.8, onUpdate: (st) => {
+  storyTL = gsap.timeline({ defaults: { ease: 'kitchen' }, scrollTrigger: { trigger: '#story', start: 'top top', end: '+=230%', pin: '.pin', pinSpacing: true, anticipatePin: 1, scrub: 0.3, onUpdate: (st) => {
     const b = Math.min(3, Math.floor(st.progress * 4));
-    $('idxNum').textContent = '0' + (b + 1); $('idxBar').style.height = (st.progress * 100) + '%';
+    if (b !== storyTL._n) { storyTL._n = b; $('idxNum').textContent = '0' + (b + 1); } $('idxBar').style.transform = 'scaleY(' + st.progress.toFixed(3) + ')';
     if (b !== storyTL._b) { storyTL._b = b; if (b === 3) Rail.impulse(1.1); if (b === 1) Rail.impulse(0.5); }
-    $('cue').style.opacity = st.progress > 0.04 ? 0 : 1;
+    const cu = st.progress > 0.04 ? 0 : 1; if (cu !== storyTL._c) { storyTL._c = cu; $('cue').style.opacity = cu; }
   }, onLeave: () => sessionStorage.setItem('vl-seen', '1') } });
   beats.forEach((b, i) => {
     const t = i; const ch = b._split.chars;
