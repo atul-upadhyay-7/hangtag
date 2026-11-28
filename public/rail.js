@@ -76,7 +76,7 @@ function ticketTexture(d, serial) {
   g.fillStyle = '#ece6d8'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(60,50,30,${Math.random() * 0.05})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
   g.fillStyle = '#121211';
-  g.font = '500 22px "JetBrains Mono", monospace'; g.fillText('VOICE LOG', 34, 62); g.textAlign = 'right'; g.fillText('№ ' + String(serial).padStart(3, '0'), W - 34, 62); g.textAlign = 'left';
+  g.font = '500 22px "JetBrains Mono", monospace'; g.fillText('HANGTAG', 34, 62); g.textAlign = 'right'; g.fillText('№ ' + String(serial).padStart(3, '0'), W - 34, 62); g.textAlign = 'left';
   g.fillRect(34, 84, W - 68, 3);
   g.font = '800 62px "Bricolage Grotesque", sans-serif'; let y = 168;
   const t = TYPE[d.type] || String(d.type).toUpperCase().replace('_', ' ');

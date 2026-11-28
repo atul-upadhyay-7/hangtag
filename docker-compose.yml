@@ -6,7 +6,7 @@ services:
     environment:
       PORT: "3000"
       TZ: "Asia/Kolkata"
-      APP_NAME: "${APP_NAME:-Voice Log}"
+      APP_NAME: "${APP_NAME:-Hangtag}"
     volumes:
       - app-data:/app/data
     restart: unless-stopped

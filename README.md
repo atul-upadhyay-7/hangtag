@@ -1,4 +1,4 @@
-# Voice Log
+# Hangtag
 
 Kitchen records by voice, for small restaurants, hotels and caterers in India.
 
