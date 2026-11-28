@@ -68,7 +68,10 @@ function pgStore(url) {
     async countGuestsSince(ms) { return Number((await q(`SELECT count(*) c FROM kitchens WHERE guest AND created > $1`, [ms])).rows[0].c); },
     async saveSettings(id, s) { await q(`UPDATE kitchens SET settings=$2 WHERE id=$1`, [id, s]); },
     async addEntries(id, recs) {
-      for (const r of recs) await q(`INSERT INTO entries (id, kitchen_id, date, time, type, fields, raw, by, flag) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [r.id, id, r.date, r.time, r.type, r.fields, r.raw, r.by, r.flag]);
+      if (!recs.length) return;
+      const vals = [], args = [];
+      recs.forEach((r, i) => { const o = i * 9; vals.push(`($${o + 1},$${o + 2},$${o + 3},$${o + 4},$${o + 5},$${o + 6},$${o + 7},$${o + 8},$${o + 9})`); args.push(r.id, id, r.date, r.time, r.type, r.fields, r.raw, r.by, r.flag); });
+      await q(`INSERT INTO entries (id, kitchen_id, date, time, type, fields, raw, by, flag) VALUES ${vals.join(',')}`, args);
     },
     async entries(id, date) {
       const r = await q(`SELECT id, date, time, type, fields, raw, by, flag FROM entries WHERE kitchen_id=$1 AND date=$2 ORDER BY seq`, [id, date]);

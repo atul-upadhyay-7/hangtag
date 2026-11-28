@@ -22,7 +22,7 @@ renderer.setClearColor(0x090a09);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x090a09, 14, 34);
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 128 }).texture;
 scene.environmentIntensity = 0.5;
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
 

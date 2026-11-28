@@ -7,6 +7,7 @@ const config = require('./config');
 
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'hangtag.json');
+const kcache = new Map();
 let store = require('./store')({ file: DATA_FILE });
 const A = require('./auth');
 let SECRET = process.env.SESSION_SECRET || '';
@@ -118,7 +119,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/logout') { A.setCookie(res, 'ht_s', '', req, 0); return send(res, 200, { ok: true }); }
     const kid = A.readToken(SECRET, A.cookieOf(req, 'ht_s'));
-    const kitchen = kid ? await store.kitchen(kid) : null;
+    let kitchen = null;
+    if (kid) { const hit = kcache.get(kid); if (hit && Date.now() - hit.t < 20000) kitchen = hit.k; else { kitchen = await store.kitchen(kid); if (kitchen) kcache.set(kid, { k: kitchen, t: Date.now() }); } }
     if (req.method === 'GET' && url.pathname === '/api/me') return send(res, 200, kitchen ? { kitchen: strip(kitchen) } : { kitchen: null });
 
     // stateless: reading a sentence needs no account
@@ -179,7 +181,7 @@ const server = http.createServer(async (req, res) => {
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(body[k]))) return send(res, 400, { error: `${k} must be a time like 10:00` });
         s[k] = body[k];
       }
-      await store.saveSettings(kitchen.id, s);
+      await store.saveSettings(kitchen.id, s); kcache.delete(kitchen.id);
       return send(res, 200, s);
     }
 

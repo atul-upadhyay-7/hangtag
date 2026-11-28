@@ -196,12 +196,15 @@ function discard() { pending = null; $('deck').hidden = true; closeSheet(); setS
 async function confirmSave() {
   if (!pending || !pending.entries || busy) return;
   lock(true);
+  const deck = $('deck');
+  const out = gsap && !reduce ? gsap.to(deck, { y: -200, opacity: 0, rotate: 2, duration: .4, ease: 'power3.in' }) : null;
   const d = await api('/api/entries', post({ entries: pending.entries, by: $('by').value }));
   lock(false);
+  if (out) await out;
+  if (!(d && d.records) && out) { gsap.set(deck, { clearProps: 'all' }); }
   if (d && d.records) {
     pending = null;
-    const deck = $('deck');
-    if (gsap && !reduce) await gsap.to(deck, { y: -200, opacity: 0, rotate: 2, duration: .55, ease: 'power3.in' }); deck.hidden = true; gsap && gsap.set(deck, { clearProps: 'all' });
+    deck.hidden = true; gsap && gsap.set(deck, { clearProps: 'all' });
     setState('idle', 'Saved'); $('heard').textContent = d.records.length > 1 ? `${d.records.length} tickets on the rail.` : 'On the rail.'; $('reply').textContent = d.records.map((r) => r.summary).join('  ');
     say('Saved.', 'en-IN');
     await refresh(d.records.map((r) => r.id));
