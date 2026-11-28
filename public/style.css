@@ -157,3 +157,8 @@ body.skip #replay{display:inline-block}
   .said{min-height:96px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.foot{padding:28px clamp(16px,3vw,40px) 40px;font-size:11px;letter-spacing:.08em;color:var(--mute);text-align:center;opacity:.8}
+.more{margin:0 0 22px}.more summary{cursor:pointer;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);list-style:none;padding:6px 0}
+.more summary::-webkit-details-marker{display:none}.more[open] summary{margin-bottom:12px}
+.ctl select{font-size:14px}.fine:empty{display:none}.reply:empty{display:none}
+.console:has(.draft:not([hidden])) .reply{display:none}

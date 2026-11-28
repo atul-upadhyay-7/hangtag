@@ -31,9 +31,9 @@ function initStory() {
   beats.forEach((b, i) => {
     const t = i; const ch = b._split.chars;
     storyTL.set(b, { opacity: 1 }, t);
-    storyTL.from(ch, { yPercent: 115, rotate: 6, duration: .5, stagger: .03 }, t);
+    storyTL.from(ch, { yPercent: 115, rotate: 6, duration: .45, stagger: .02 }, t + .2);
     storyTL.from(b.querySelectorAll('p'), { y: 24, opacity: 0, duration: .45, stagger: .1 }, t + .2);
-    if (i < 3) { storyTL.to(ch, { yPercent: -115, rotate: -5, duration: .35, stagger: .02, ease: 'power3.in' }, t + .8); storyTL.to(b.querySelectorAll('p'), { opacity: 0, y: -16, duration: .3 }, t + .78); storyTL.set(b, { opacity: 0 }, t + 1.2); }
+    if (i < 3) { storyTL.to(ch, { yPercent: -60, opacity: 0, rotate: -5, duration: .2, stagger: .006, ease: 'power3.in' }, t + .5); storyTL.to(b.querySelectorAll('p'), { opacity: 0, y: -16, duration: .2 }, t + .5); storyTL.set(b, { opacity: 0 }, t + .8); }
   });
   storyTL.to(Rail.pose, { p: 1, duration: 4, ease: 'none' }, 0);
 }
@@ -89,6 +89,7 @@ if (gsap && matchMedia('(pointer:fine)').matches) {
 }
 
 function heard(text, live, entries) {
+  if (/^[\d.,\s-]+$/.test(String(text||"").trim())) return;
   const h = $('heard'); let html = esc(text);
   if (entries && entries.length) {
     const vals = new Set(); entries.forEach((e) => Object.values(e.fields).forEach((v) => { const s = String(v); if (s.length > 1 || /\d/.test(s)) vals.add(s.toLowerCase()); }));
@@ -102,7 +103,7 @@ function heard(text, live, entries) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const rec = SR ? new SR() : null;
 $('support').textContent = !SR ? 'This browser has no speech recognition. Use Chrome or Edge for voice. Typing and the quick buttons work the same.'
-  : (!window.isSecureContext ? 'Voice only works on https or localhost. Typing still works.' : 'Voice uses your browser speech recognition. It needs internet and microphone permission.');
+  : (!window.isSecureContext ? 'Voice only works on https or localhost. Typing still works.' : '');
 const langCode = () => $('lang').value, shortLang = () => (langCode().startsWith('hi') ? 'hi' : 'en');
 const YES = /^\s*(yes|yeah|yep|haan|han|ha|ji|correct|sahi|theek|ok|okay|save|हां|हाँ|हा|जी|सही|ठीक)/i;
 const NO = /^\s*(no|nope|nahi|nahin|nhi|cancel|galat|नहीं|नही|गलत)/i;
@@ -178,14 +179,14 @@ function renderDeck(asking, hide) {
   if (hide || !pending || !(pending.entries || []).length) { deck.hidden = true; return; }
   deck.hidden = false;
   const es = pending.entries;
-  $('deckTitle').textContent = asking ? 'Almost there' : (es.length > 1 ? es.length + ' records heard' : 'Check this');
+  $('deckTitle').textContent = asking ? 'Missing' : (es.length > 1 ? es.length + ' heard' : 'Check');
   $('cards').innerHTML = es.map((e, i) => `<li><span class="n">${String(i + 1).padStart(2, '0')}</span><div><span class="t">${esc(TITLE[e.type] || e.type)}</span><span class="d">${esc(Object.values(e.fields).join(' · '))}</span>${e.flag ? `<span class="fl">${esc(e.flag)}</span>` : ''}</div>${asking ? '<span></span>' : `<button class="rm" data-i="${i}" aria-label="Remove">&times;</button>`}</li>`).join('')
     + ((pending.unrecognised || []).length ? `<li><span></span><div class="miss">Not recorded: ${esc(pending.unrecognised.join(', '))}</div><span></span></li>` : '');
   $('yesN').textContent = es.length; $('yesW').textContent = es.length === 1 ? 'record' : 'records'; $('yes').hidden = !!asking;
   document.querySelectorAll('.rm').forEach((b) => { b.onclick = () => { pending.entries.splice(+b.dataset.i, 1); if (!pending.entries.length) discard(); else renderDeck(false); }; });
   if (gsap && !reduce) { if (was) gsap.from(deck, { y: 70, rotate: -1.2, opacity: 0, duration: .7, ease: 'kitchen' }); gsap.from('#cards li', { x: -26, opacity: 0, duration: .5, stagger: .08, ease: 'kitchen' }); }
 }
-function discard() { pending = null; $('deck').hidden = true; closeSheet(); setState('idle', 'Cancelled'); $('heard').textContent = 'Cancelled. Nothing was saved.'; $('reply').textContent = ''; setTimeout(() => { if (state === 'idle') setState('idle', 'Tap to speak'); }, 1800); }
+function discard() { pending = null; $('deck').hidden = true; closeSheet(); setState('idle', 'Cancelled'); $('heard').textContent = 'Cancelled.'; $('reply').textContent = ''; setTimeout(() => { if (state === 'idle') setState('idle', 'Tap to speak'); }, 1800); }
 async function confirmSave() {
   if (!pending || !pending.entries || busy) return;
   lock(true);
@@ -281,7 +282,7 @@ async function refresh(newIds) {
 
   $('ledgerSub').textContent = d.entries.length ? '· ' + d.entries.length : '';
   $('timeline').innerHTML = d.entries.length ? d.entries.slice().reverse().map((e) => `<li><span class="tm">${esc(e.time)}</span><div><span class="ty">${esc(TITLE[e.type] || e.type)} · ${esc(e.by)}</span><div class="sm">${esc(e.summary)}</div>${e.flag ? `<span class="fl">${esc(e.flag)}</span>` : ''}</div></li>`).join('') : '<li class="empty">Nothing logged for this day.</li>';
-  $('railTag').textContent = d.entries.length ? `The pass · ${d.entries.length} on the rail` : 'The pass · sample tickets';
+  $('railTag').textContent = d.entries.length ? `${d.entries.length}` : 'sample';
   if (window.Rail) { await ensureFonts(); Rail.setTickets(railList()); }
 }
 $('datePick').onchange = () => { viewDate = $('datePick').value; refresh(); };
