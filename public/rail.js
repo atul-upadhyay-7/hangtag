@@ -5,12 +5,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const el = document.getElementById('gl');
+const LOW = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: el, antialias: !LOW && devicePixelRatio < 2.5, powerPreference: 'high-performance' });
 } catch (e) { document.documentElement.classList.add('no-gl'); window.Rail = null; throw e; }
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let dprCap = LOW ? 1.5 : 1.75;
+renderer.setPixelRatio(Math.min(devicePixelRatio, dprCap));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.setClearColor(0x090a09);
@@ -57,7 +59,7 @@ rail.rotation.z = Math.PI / 2; rail.position.set(0, RAIL_Y, 0.15); rail.castShad
 // ---- lights: one warm lamp over the pass, cool fill ----
 const lamp = new THREE.SpotLight(0xfff1dc, 260, 30, 0.62, 0.8, 1.6);
 lamp.position.set(-1.5, 8.5, 6); lamp.target.position.set(0, 1.8, 0);
-lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); lamp.shadow.bias = -0.0004; lamp.shadow.radius = 5; lamp.shadow.normalBias = 0.02;
+lamp.castShadow = true; lamp.shadow.mapSize.set(LOW ? 1024 : 1536, LOW ? 1024 : 1536); lamp.shadow.bias = -0.0004; lamp.shadow.radius = 5; lamp.shadow.normalBias = 0.02;
 scene.add(lamp, lamp.target);
 const fill = new THREE.DirectionalLight(0x9fb4c4, 0.5); fill.position.set(6, 2, 5); scene.add(fill);
 scene.add(new THREE.HemisphereLight(0x303432, 0x050505, 0.8));
@@ -222,12 +224,18 @@ let t0 = performance.now(), running = true, tm = 0;
 function frame(now) {
   const dt = Math.max(0.001, Math.min(0.033, (now - t0) / 1000)); t0 = now; tm += dt;
   if (!reduce) step(dt, tm); else tickets.forEach((t) => { t.group.rotation.set(0, 0, 0); });
-  place(); renderer.render(scene, camera);
-  if (dt >= 0.033 * 0.99) { if (++slow === 40) { renderer.setPixelRatio(1); lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.map && lamp.shadow.map.dispose(); lamp.shadow.map = null; layoutCamera(); } } else slow = Math.max(0, slow - 2);
-  if (running) requestAnimationFrame(frame);
+  const c0 = performance.now(); place(); renderer.render(scene, camera); perf.n++; perf.ms += performance.now() - c0;
+  if (dt >= 0.033 * 0.99) { if (++slow === 40) { renderer.setPixelRatio(Math.max(0.85, Math.min(devicePixelRatio, dprCap) * 0.7)); lamp.shadow.mapSize.set(768, 768); lamp.shadow.map && lamp.shadow.map.dispose(); lamp.shadow.map = null; layoutCamera(); } } else slow = Math.max(0, slow - 2);
+  if (running && !covered) requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) { t0 = performance.now(); requestAnimationFrame(frame); } });
 let slow = 0;
+const perf = { n: 0, ms: 0 }; window.__perf = perf;
+// the report page is opaque and covers the canvas, so stop drawing while it is on screen
+const rep = document.getElementById('report');
+let covered = false;
+function checkCover() { const c = rep && rep.getBoundingClientRect().top <= 0; if (c !== covered) { covered = c; if (!c && running) { t0 = performance.now(); requestAnimationFrame(frame); } } }
+addEventListener('scroll', checkCover, { passive: true });
 requestAnimationFrame(frame);
 
 window.Rail = { setTickets, impulse, pose, kick, camera, tickets };

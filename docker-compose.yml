@@ -1,14 +1,14 @@
 services:
-  voicelog:
+  app:
     build: .
     ports:
       - "3000:3000"
-    env_file:
-      - path: .env
-        required: false
     environment:
-      - PORT=3000
+      PORT: "3000"
+      TZ: "Asia/Kolkata"
+      APP_NAME: "${APP_NAME:-Voice Log}"
     volumes:
-      - voicelog-data:/app/data
+      - app-data:/app/data
+    restart: unless-stopped
 volumes:
-  voicelog-data:
+  app-data:
