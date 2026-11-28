@@ -1,0 +1,1 @@
+{"name":"keep-awake","on":{"schedule":[{"cron":"*/5 * * * *"}],"workflow_dispatch":{}},"jobs":{"ping":{"runs-on":"ubuntu-latest","steps":[{"name":"Ping the demo until 2026-12-01 03:59 IST (epoch 1796077740)","run":"if [ \"$(date -u +%s)\" -gt 1796077740 ]; then echo window over; else curl -fsS --max-time 90 https://hangtag-9m1s.onrender.com/health; fi"}]}}}
