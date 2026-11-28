@@ -35,6 +35,18 @@ function send(res, code, body, type) {
   res.writeHead(code, { 'Content-Type': type || 'application/json', 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
+const zcache = new Map();
+function sendStatic(req, res, file, type, vendor) {
+  const h = { 'Content-Type': type, 'Cache-Control': vendor ? 'public, max-age=604800' : 'no-cache' };
+  let body = fs.readFileSync(file);
+  const zippable = /^(text|application\/json)|javascript/.test(type);
+  if (zippable && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    const key = file + fs.statSync(file).mtimeMs;
+    if (!zcache.has(key)) zcache.set(key, require('zlib').gzipSync(body, { level: 9 }));
+    body = zcache.get(key); h['Content-Encoding'] = 'gzip'; h['Vary'] = 'Accept-Encoding';
+  }
+  res.writeHead(200, h); res.end(body);
+}
 function readBody(req) {
   return new Promise((resolve) => {
     let b = '';
@@ -145,7 +157,7 @@ const server = http.createServer(async (req, res) => {
     const file = path.join(PUBLIC, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
     const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.json': 'application/json' };
-    return send(res, 200, fs.readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
+    return sendStatic(req, res, file, types[path.extname(file)] || 'application/octet-stream', p.startsWith('/vendor/'));
   } catch (e) {
     console.error(e);
     return send(res, 500, { error: 'Server error' });
