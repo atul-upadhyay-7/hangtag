@@ -3,101 +3,121 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1c1917">
+<meta name="theme-color" content="#ff5d8f">
 <title>Kitchen records by voice</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="fx" aria-hidden="true"></canvas>
-<div class="glow g1"></div><div class="glow g2"></div>
+<canvas id="sand" aria-hidden="true"></canvas>
 <div class="cur-dot" id="curDot"></div><div class="cur-ring" id="curRing"></div>
+
+<div class="island" id="island" data-s="idle" role="status" aria-live="polite">
+  <span class="i-ico"><i></i><i></i><i></i><i></i></span>
+  <span class="i-txt" id="islandText">Ready</span>
+</div>
+
 <header class="top">
-  <a class="brand" href="#/log"><span class="dot"></span><span id="brandName">&nbsp;</span></a>
+  <a class="brand" href="#/log"><span class="sticker">&#9679;</span><span id="brandName">&nbsp;</span></a>
   <nav class="tabs" id="tabs">
     <a href="#/log" data-p="log">Log</a>
     <a href="#/today" data-p="today">Today</a>
-    <a href="#/about" data-p="about">About</a>
+    <a href="#/about" data-p="about">How</a>
   </nav>
 </header>
 
+<div class="marq" aria-hidden="true"><div class="marq-in" id="marq"></div></div>
+
 <main>
-<!-- PAGE: LOG -->
+<!-- LOG -->
 <section class="page" id="p-log">
-  <div class="hero">
-    <p class="kicker">For the cook</p>
-    <h1>Say it once.<br>It is on the record.</h1>
-    <p class="sub">Milk came, fridge reading, floor cleaned. Speak in Hindi, Hinglish or English. We write it down and read it back.</p>
+  <div class="sun" aria-hidden="true"><span></span></div>
+  <h1 class="mega"><span class="ln">Say it.</span><span class="ln ink">It's on the</span><span class="ln">record.</span></h1>
+  <p class="lede">Cook speaks. Hindi, Hinglish or English. We write the slip, read it back, and print it once it's right.</p>
+
+  <div class="floor">
+    <div class="intercom">
+      <div class="ic-top"><b>INTERCOM</b><span class="led" id="led"></span></div>
+      <div class="chat" id="chat" aria-live="polite">
+        <div class="msg bot">Press the big button and say what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
+      </div>
+      <div class="confirm" id="confirmRow" hidden>
+        <button id="yes" class="btn mint">Yes, print it</button>
+        <button id="no" class="btn ghost">No, cancel</button>
+      </div>
+      <div class="controls">
+        <button id="mic" class="mic" aria-label="Press to speak"><span class="ring"></span>
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <div class="field"><input id="typed" placeholder="or type it" autocomplete="off"><button id="send" class="btn ghost">Send</button></div>
+      </div>
+      <div class="meta">
+        <label>Name <input id="by" value="Cook" maxlength="40"></label>
+        <label>Language <select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select></label>
+      </div>
+      <p class="note" id="support"></p>
+    </div>
+
+    <div class="printer">
+      <div class="pr-body"><span>PRINTER</span><i class="pr-led"></i></div>
+      <div class="pr-slot"></div>
+      <div class="paper" id="paper"><p class="paper-empty" id="paperEmpty">Slips print here.<br>Pull one down to tear it off.</p></div>
+    </div>
   </div>
 
-  <div class="console">
-    <div class="chat" id="chat" aria-live="polite">
-      <div class="msg bot">Tap the mic and tell me what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
-    </div>
-    <div class="confirm" id="confirmRow" hidden>
-      <button id="yes" class="solid">Yes, save it</button>
-      <button id="no" class="line">No, cancel</button>
-    </div>
-    <div class="controls">
-      <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-      <button id="mic" class="mic" aria-label="Tap to speak"><span class="ring"></span><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <div class="field">
-        <input id="typed" placeholder="or type it here" autocomplete="off">
-        <button id="send" class="line">Send</button>
-      </div>
-    </div>
-    <div class="meta">
-      <label>Name <input id="by" value="Cook" maxlength="40"></label>
-      <label>Speak in
-        <select id="lang"><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English</option></select>
-      </label>
-    </div>
-    <p class="note" id="support"></p>
+  <div class="trace" id="trace">
+    <div class="tr-head"><b>TRACE</b><span>how your sentence became a record</span></div>
+    <ol class="tr-steps" id="trSteps">
+      <li data-k="heard"><i>1</i>Heard</li>
+      <li data-k="understood"><i>2</i>Understood</li>
+      <li data-k="complete"><i>3</i>Complete?</li>
+      <li data-k="readback"><i>4</i>Read back</li>
+      <li data-k="saved"><i>5</i>Printed</li>
+    </ol>
+    <table class="tr-tab"><tbody id="trRows"><tr><td colspan="2" class="dim">Say or type something to watch it get parsed.</td></tr></tbody></table>
   </div>
 </section>
 
-<!-- PAGE: TODAY -->
+<!-- TODAY -->
 <section class="page" id="p-today" hidden>
-  <div class="hero">
-    <p class="kicker">For the manager</p>
-    <h1>Today's checks</h1>
-    <p class="sub" id="dateLine"></p>
+  <h1 class="mega small"><span class="ln">Today's</span><span class="ln ink">checks.</span></h1>
+  <p class="lede" id="dateLine"></p>
+
+  <div class="gauges">
+    <div class="g-ring" id="gRing"><div class="g-in"><b id="gNum">0</b><span>of <em id="gTot">0</em> required<br>checks done</span></div></div>
+    <div class="g-tube">
+      <div class="tube"><div class="fill" id="tubeFill"></div><div class="limit" id="tubeLimit"><span>limit</span></div></div>
+      <div class="tube-lbl"><b id="tubeVal">&mdash;</b><span>last fridge<br>reading</span></div>
+    </div>
+    <ul class="stamps" id="stamps"></ul>
   </div>
-  <div class="checks" id="checks"></div>
+
+  <div class="shares" id="shares"></div>
 
   <div class="bar">
-    <label>Fridge limit <input id="limit" type="number" step="1"> &deg;C <span class="note">you set this</span></label>
-    <button id="saveLimit" class="line">Save</button>
-    <a id="pdf" class="solid" href="/api/report.pdf">Download daily PDF</a>
+    <label>Fridge limit <input id="limit" type="number" step="1"> &deg;C</label>
+    <button id="saveLimit" class="btn ghost">Save limit</button>
+    <a id="pdf" class="btn ink" href="/api/report.pdf">Download daily PDF</a>
   </div>
 
-  <h2 class="h2">Records</h2>
-  <div class="slips" id="slips"></div>
+  <h2 class="h2">Ticket rail</h2>
+  <div class="rail"><div class="rail-bar"></div><div class="tickets" id="tickets"></div></div>
 </section>
 
-<!-- PAGE: ABOUT -->
+<!-- ABOUT -->
 <section class="page" id="p-about" hidden>
-  <div class="hero">
-    <p class="kicker">How it works</p>
-    <h1>Built for a busy kitchen</h1>
-  </div>
-  <ol class="steps">
-    <li><b>Speak.</b> The cook talks in their own language. Browser speech recognition turns it into text.</li>
-    <li><b>We write the record.</b> A local parser picks out the delivery, fridge reading or cleaning. Nothing leaves the server and no API key is used.</li>
-    <li><b>We ask if something is missing.</b> No temperature given? It asks for it.</li>
-    <li><b>Read back, then confirm.</b> The numbers are read aloud. The cook says yes and it is saved.</li>
-    <li><b>The manager sees the day.</b> Which checks are done, which are missed, and a PDF to download.</li>
+  <h1 class="mega small"><span class="ln">How it</span><span class="ln ink">works.</span></h1>
+  <ol class="how">
+    <li><b>Speak.</b> Your browser turns your voice into text. Hindi, Hinglish or English.</li>
+    <li><b>Parse.</b> A local rule-based parser finds the delivery, fridge reading or cleaning. No server AI, no API key.</li>
+    <li><b>Ask.</b> Missing a number? It asks for just that.</li>
+    <li><b>Read back.</b> The numbers are read aloud. Say yes and the slip prints.</li>
+    <li><b>Manager sees the day.</b> Done and missed checks, the fridge gauge, a ticket rail and a PDF.</li>
   </ol>
-  <div class="fine">
-    <p>Voice input needs Chrome or Edge, a microphone and internet. If it fails, typing works the same way.</p>
-    <p>This is a record keeping aid. It does not certify food safety and is not approved by FSSAI.</p>
-  </div>
+  <p class="fine">Voice needs Chrome or Edge, a microphone and internet. Typing always works. This is a record keeping aid. It does not certify food safety and is not approved by FSSAI.</p>
 </section>
 </main>
 
 <nav class="dock" id="dock">
-  <a href="#/log" data-p="log">Log</a>
-  <a href="#/today" data-p="today">Today</a>
-  <a href="#/about" data-p="about">About</a>
+  <a href="#/log" data-p="log">Log</a><a href="#/today" data-p="today">Today</a><a href="#/about" data-p="about">How</a>
 </nav>
 <script src="app.js"></script>
 </body>

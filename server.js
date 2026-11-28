@@ -90,7 +90,7 @@ const server = http.createServer(async (req, res) => {
       };
       db.entries.push(rec);
       save(db);
-      return send(res, 200, rec);
+      return send(res, 200, { ...rec, summary: readBack(rec) });
     }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
       const db = load();
