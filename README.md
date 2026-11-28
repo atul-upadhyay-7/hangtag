@@ -33,6 +33,10 @@ Fridge and freezer temperature, cooked food temperature, deliveries (item, quant
 
 The 3D rail caps the pixel ratio (1.5 on phones, 1.75 on desktop), uses a smaller shadow map on phones, stops drawing while the report page covers it or the tab is hidden, and lowers its quality by itself if frames run slow. Reduced motion is respected.
 
+## Hosting note
+
+The demo runs on a free Render web service. It sleeps after 15 minutes without traffic (the first load then takes about a minute) and its disk resets on restart, so saved records are lost then. A paid plan with a disk, or any Docker host with a volume, keeps them.
+
 ## Test
 
 ```
