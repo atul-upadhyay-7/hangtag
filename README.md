@@ -12,13 +12,15 @@ It is a record keeping aid. It does not certify food safety and is not approved 
 docker compose up --build
 ```
 
-Open http://localhost:3000. No API keys and no `.env` file are needed. Without Docker: `node server.js` (Node 18 or newer, no install step).
+Open http://localhost:3000. No API keys and no `.env` file are needed. Without Docker: `npm install` then `node server.js` (Node 18 or newer). The only dependency is `pg`, and it is loaded only when `DATABASE_URL` is set.
+
+On the first screen, create a kitchen (email and password) or tap "Try a demo kitchen".
 
 The product name is read from `APP_NAME` (default in `config.js`).
 
 ## Checks it understands
 
-Fridge and freezer temperature, cooked food temperature, deliveries (item, quantity, unit), cleaning (kitchen, floor, tables, equipment), hand washing, pest checks. One sentence can hold several records. Hindi in Roman or Devanagari letters, Hindi number words and English are supported.
+Fridge and freezer temperature, cooked food temperature, deliveries (item, quantity, unit), cleaning (kitchen, floor, tables, equipment), hand washing, pest checks, food discarded (item, expired or spoiled), staff health, oil change. One sentence can hold several records. Hindi in Roman or Devanagari letters, Hindi number words and English are supported.
 
 ## How it works
 
@@ -26,7 +28,10 @@ Fridge and freezer temperature, cooked food temperature, deliveries (item, quant
 - `parser.js`: a local rule-based parser. No model, no paid API, no key.
 - Limits (fridge, freezer, cooked minimum) are set by the manager. Readings outside them are flagged on the record and the PDF.
 - `pdf.js` writes the daily PDF with no library.
-- Records are stored in `data/logs.json` (a Docker volume).
+- Accounts: one login per kitchen. Passwords are hashed with scrypt, sessions are signed HttpOnly cookies, repeated wrong passwords are rate limited. Each kitchen has its own records and limits.
+- Reminders: the manager sets "by" times for the fridge check, hand wash and cleaning. A late check shows at the top of the station and in the report, and as a browser notification if allowed. This works only while the page is open. There is no push.
+- WhatsApp: the report has a button that opens WhatsApp with the day's summary written. The person taps send. Nothing is sent automatically.
+- Storage: `data/hangtag.json` (a Docker volume) by default. If `DATABASE_URL` is set, Postgres is used instead and the tables are created on start. If the database cannot be reached, the app logs it and falls back to the file.
 - Front end: GSAP and Three.js, bundled in `public/vendor` so nothing loads from a CDN. Fonts are bundled too. If WebGL is not available the app falls back to a plain layout.
 
 ## Performance
@@ -52,4 +57,5 @@ GSAP (standard no-charge licence), Three.js (MIT), Bricolage Grotesque, Instrume
 
 - Speech recognition quality depends on the browser and the room. Type the entry if it fails.
 - The parser knows a fixed set of common items and areas.
-- One kitchen per install, no logins.
+- One login per kitchen. No staff roles, no audit trail against tampering, no password reset.
+- Reminders and the WhatsApp button need a person and an open page. There is no automatic message.
