@@ -26,7 +26,7 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
 
-const RAIL_Y = 3.0, TW = 1.5, TH = 2.1, L = TH * 0.78;
+const RAIL_Y = 3.0, TW = 1.9, TH = 2.66, L = TH * 0.78;
 
 // ---- kitchen wall: dark tile with grout ----
 function tileTexture() {
@@ -68,31 +68,38 @@ scene.add(new THREE.HemisphereLight(0x303432, 0x050505, 0.8));
 
 // ---- tickets ----
 const TYPE = { delivery: 'DELIVERY', fridge_temp: 'TEMPERATURE', cooking_temp: 'COOKED TEMP', cleaning: 'CLEANING', handwash: 'HAND WASH', pest_check: 'PEST CHECK' };
-function wrap(g, text, x, y, w, lh) {
-  const words = String(text).split(/\s+/); let line = '';
-  for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { g.fillText(line, x, y); y += lh; line = wd; } else line = t; }
-  g.fillText(line, x, y); return y + lh;
+function wrap(g, text, x, y, w, lh, maxLines) {
+  const words = String(text).split(/\s+/); const lines = []; let line = '';
+  for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { lines.push(line); line = wd; } else line = t; }
+  lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; let l = lines[maxLines - 1]; while (g.measureText(l + '…').width > w && l.length) l = l.slice(0, -1); lines[maxLines - 1] = l.replace(/[\s.,:;]+$/, '') + '…'; }
+  lines.forEach((l, i) => g.fillText(l, x, y + i * lh));
+  return y + lines.length * lh;
 }
+const TEX_S = innerWidth >= 700 ? 4 : 3; // 2048 px wide on desktop, 1536 on phones
 function ticketTexture(d, serial) {
-  const W = 512, H = Math.round(512 * TH / TW), S = 2, c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d'); g.scale(S, S);
-  g.fillStyle = '#ece6d8'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(60,50,30,${Math.random() * 0.05})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
-  g.fillStyle = '#121211';
-  g.font = '500 22px "JetBrains Mono", monospace'; g.fillText('HANGTAG', 34, 62); g.textAlign = 'right'; g.fillText('№ ' + String(serial).padStart(3, '0'), W - 34, 62); g.textAlign = 'left';
-  g.fillRect(34, 84, W - 68, 3);
-  g.font = '800 62px "Bricolage Grotesque", sans-serif'; let y = 168;
+  const W = 512, H = Math.round(512 * TH / TW), S = TEX_S, c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const g = c.getContext('2d', { alpha: false }); g.scale(S, S);
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#efe9db'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(60,50,30,${Math.random() * 0.04})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  const INK = '#0c0c0b';
+  g.fillStyle = INK;
+  g.font = '500 26px "JetBrains Mono", monospace'; g.fillText('HANGTAG', 32, 64); g.textAlign = 'right'; g.fillText('№ ' + String(serial).padStart(3, '0'), W - 32, 64); g.textAlign = 'left';
+  g.fillRect(32, 88, W - 64, 4);
   const t = TYPE[d.type] || String(d.type).toUpperCase().replace('_', ' ');
-  if (g.measureText(t).width > W - 68) g.font = '800 46px "Bricolage Grotesque", sans-serif';
-  g.fillText(t, 34, y);
-  g.font = '400 30px "Instrument Serif", serif'; g.fillStyle = '#3a382f'; g.fillText(d.time || '', 34, y + 44);
-  g.fillStyle = '#121211'; g.font = '500 29px "JetBrains Mono", monospace';
-  y = wrap(g, d.summary, 34, y + 120, W - 68, 40);
-  g.font = '400 22px "JetBrains Mono", monospace'; g.fillStyle = '#4a483f'; g.fillText('BY ' + String(d.by || '').toUpperCase(), 34, H - 130);
-  if (d.flag) { g.fillStyle = '#121211'; g.fillRect(34, H - 112, W - 68, 40); g.fillStyle = '#ece6d8'; g.font = '500 19px "JetBrains Mono", monospace'; g.fillText(d.flag.toUpperCase().slice(0, 34), 44, H - 85); }
-  g.fillStyle = '#121211';
-  for (let x = 34, i = 0; x < W - 40; i++) { const w = 2 + ((i * 7 + serial) % 4); g.fillRect(x, H - 56, w, 24); x += w + 2 + ((i * 3) % 3); }
-  if (d.sample) { g.save(); g.translate(W / 2, H / 2 + 60); g.rotate(-0.38); g.strokeStyle = 'rgba(18,18,17,.55)'; g.lineWidth = 5; g.strokeRect(-130, -42, 260, 84); g.fillStyle = 'rgba(18,18,17,.55)'; g.font = '800 54px "Bricolage Grotesque"'; g.textAlign = 'center'; g.fillText('SAMPLE', 0, 18); g.restore(); }
-  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = MAXA; return tx;
+  g.font = '800 80px "Bricolage Grotesque", sans-serif';
+  const tw = g.measureText(t).width, sz = Math.min(80, Math.floor(80 * (W - 64) / tw));
+  g.font = `800 ${sz}px "Bricolage Grotesque", sans-serif`;
+  let y = 176; g.fillText(t, 32, y);
+  g.font = '400 48px "Instrument Serif", serif'; g.fillStyle = INK; g.fillText(d.time || '', 32, y + 62);
+  g.fillStyle = INK; g.font = '500 38px "JetBrains Mono", monospace';
+  wrap(g, d.summary, 32, y + 150, W - 64, 52, 3);
+  g.font = '500 28px "JetBrains Mono", monospace'; g.fillStyle = '#2a2822'; g.fillText('BY ' + String(d.by || '').toUpperCase(), 32, H - 148);
+  if (d.flag) { g.fillStyle = INK; g.fillRect(32, H - 130, W - 64, 46); g.fillStyle = '#efe9db'; g.font = '500 24px "JetBrains Mono", monospace'; g.fillText(d.flag.toUpperCase().slice(0, 26), 44, H - 98); }
+  g.fillStyle = INK;
+  for (let x = 32, i = 0; x < W - 44; i++) { const w = 3 + ((i * 7 + serial) % 4); g.fillRect(x, H - 72, w, 40); x += w + 3 + ((i * 3) % 3); }
+  if (d.sample) { g.save(); g.translate(W - 172, H - 142); g.rotate(-0.3); g.strokeStyle = 'rgba(12,12,11,.6)'; g.lineWidth = 5; g.strokeRect(-125, -40, 250, 80); g.fillStyle = 'rgba(12,12,11,.6)'; g.font = '800 54px "Bricolage Grotesque"'; g.textAlign = 'center'; g.fillText('SAMPLE', 0, 18); g.restore(); }
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = MAXA; tx.generateMipmaps = true; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.magFilter = THREE.LinearFilter; return tx;
 }
 function ticketShape() {
   const s = new THREE.Shape(), n = 14, w = TW, h = TH;
@@ -127,7 +134,7 @@ function dispose(t) { scene.remove(t.group); t.mats.forEach((m) => { m.map && m.
 
 let narrow = false;
 function slotX(i) { const s = TW * 1.14; const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1); return k * s; } // newest centre, then right, left...
-function maxTickets() { return narrow ? 5 : 9; }
+function maxTickets() { return narrow ? 5 : 7; }
 
 function setTickets(list) {
   const want = list.slice(0, maxTickets());
@@ -214,7 +221,7 @@ function layoutCamera() {
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function place() {
   const p = pose.p, tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const Hs = narrow ? 3.7 : 3.28;                  // half-height of the view at the station pose
+  const Hs = narrow ? 3.7 : 3.05;                  // half-height of the view at the station pose
   const ly = 0.64, zs = Hs / tanH;                 // rail near the top, tickets end near mid-screen
   const z = zs + (1 - p) * 9, y = THREE.MathUtils.lerp(4.6, ly + 0.15, p), look = THREE.MathUtils.lerp(2.2, ly, p);
   const sway = -3.6 * (1 - ss(0.82, 1, p)) * (narrow ? 0.45 : 1);
@@ -251,5 +258,5 @@ addEventListener('scroll', checkCover, { passive: true });
 requestAnimationFrame(frame);
 
 window.Rail = { setTickets, impulse, pose, kick, camera, tickets };
-Promise.all(['800 40px "Bricolage Grotesque"', '500 20px "JetBrains Mono"', '400 30px "Instrument Serif"'].map((f) => document.fonts.load(f))).catch(() => {}).then(() => { window.dispatchEvent(new Event('rail-ready')); });
+Promise.all(['800 40px "Bricolage Grotesque"', '500 26px "JetBrains Mono"', '500 38px "JetBrains Mono"', '400 30px "Instrument Serif"'].map((f) => document.fonts.load(f))).catch(() => {}).then(() => { window.dispatchEvent(new Event('rail-ready')); });
 if (window.__entriesPending) window.dispatchEvent(new Event('rail-ready'));
