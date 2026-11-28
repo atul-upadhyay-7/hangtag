@@ -35,28 +35,41 @@ function trace(upTo, rows, warnAt) {
     li.className = i <= upTo ? (i === warnAt ? 'warn' : 'on') : '';
   });
   if (rows) {
-    $('trRows').innerHTML = rows.map((r, i) => `<tr class="row" style="animation-delay:${i * 90}ms"><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+    $('trRows').innerHTML = rows.map((r, i) => `<tr class="row" style="animation-delay:${i * 70}ms"><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
   }
 }
-function entryRows(raw, entry) {
+function entryRows(raw, d) {
   const rows = [['HEARD', '"' + raw + '"']];
-  if (entry && entry.type) {
-    rows.push(['TYPE', entry.type.replace('_', ' ')]);
-    Object.entries(entry.fields).forEach(([k, v]) => rows.push([k.toUpperCase(), String(v)]));
-  } else rows.push(['TYPE', 'not recognised']);
+  (d.entries || []).forEach((e, i) => {
+    const tag = (d.entries.length > 1 ? `#${i + 1} ` : '');
+    rows.push([tag + 'TYPE', e.type.replace('_', ' ')]);
+    Object.entries(e.fields).forEach(([k, v]) => rows.push([tag + k.toUpperCase(), String(v)]));
+  });
+  (d.unrecognised || []).forEach((u) => rows.push(['NOT RECORDED', '"' + u + '"']));
+  if (!(d.entries || []).length) rows.push(['TYPE', 'not recognised']);
   return rows;
 }
 
 // ---------- speech ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const rec = SR ? new SR() : null;
+let voiceMode = false;   // last input came from the mic, so keep the conversation hands-free
+let busy = false;
+let failStreak = 0;
 $('support').textContent = SR
   ? 'Voice uses your browser speech recognition. Needs internet and microphone permission.'
-  : 'No speech recognition in this browser. Use Chrome or Edge for voice. Typing works the same.';
+  : 'This browser has no speech recognition. Use Chrome or Edge for voice. Typing works the same.';
+if (SR && !window.isSecureContext) $('support').textContent = 'Voice only works on https or localhost. Typing still works.';
+
+// Speak a line, then resolve when it ends (or after a timeout if the browser has no voice for it).
 function say(text, lang) {
-  if (!('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance(text); u.lang = lang;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang;
+    let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
+    u.onend = fin; u.onerror = fin; setTimeout(fin, Math.min(9000, 1500 + text.length * 70));
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
 }
 function bubble(text, who) {
   const d = document.createElement('div');
@@ -65,44 +78,68 @@ function bubble(text, who) {
 }
 const langCode = () => $('lang').value;
 const shortLang = () => (langCode().startsWith('hi') ? 'hi' : 'en');
+const YES = /^\s*(yes|yeah|yep|haan|han|ha|ji|correct|sahi|theek|ok|okay|हां|हाँ|हा|जी|सही|ठीक)/i;
+const NO = /^\s*(no|nope|nahi|nahin|nhi|cancel|galat|नहीं|नही|गलत)/i;
 
-async function handleText(text) {
-  text = (text || '').trim();
-  if (!text) return;
-  bubble(text, 'me');
-  if (pending && pending.confirm) {
-    const t = text.toLowerCase();
-    if (/^(yes|yeah|haan|han|ha|correct|sahi|theek|हां|हाँ|सही|ठीक)/.test(t)) return confirmSave();
-    if (/^(no|nahi|nahin|cancel|नहीं|नही)/.test(t)) return cancel();
+async function api(path, opts) {
+  try {
+    const r = await fetch(path, opts);
+    if (!r.ok) throw new Error('http ' + r.status);
+    return await r.json();
+  } catch (e) {
+    bubble('Cannot reach the server. Check that the app is still running, then try again.', 'bot');
+    island('idle', 'Offline', 3000);
+    return null;
   }
-  island('thinking', 'Reading it...');
-  trace(0, [['HEARD', '"' + text + '"']]);
-  const body = { text, lang: shortLang(), pending: pending && pending.ask ? pending : null };
-  const r = await fetch('/api/parse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  show(await r.json(), text);
 }
 
-function show(d, raw) {
+async function handleText(text, fromVoice) {
+  text = (text || '').trim();
+  if (!text || busy) return;
+  busy = true; setBusy(true);
+  voiceMode = !!fromVoice;
+  bubble(text, 'me');
+  try {
+    if (pending && pending.confirm) {
+      if (YES.test(text)) { busy = false; setBusy(false); return confirmSave(); }
+      if (NO.test(text)) { busy = false; setBusy(false); return cancel(); }
+    }
+    island('thinking', 'Reading it...');
+    trace(0, [['HEARD', '"' + text + '"']]);
+    const body = { text, lang: shortLang(), pending: pending && pending.ask ? pending : null };
+    const d = await api('/api/parse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (d) await show(d, text);
+  } finally { busy = false; setBusy(false); }
+}
+function setBusy(b) { $('send').disabled = b; $('yes').disabled = b; }
+
+async function show(d, raw) {
   bubble(d.say, 'bot');
-  const rows = entryRows(raw, d.entry);
+  const rows = entryRows(raw, d);
   if (d.status === 'missing') {
-    pending = { entry: d.entry, ask: d.ask };
+    pending = { entries: d.entries, unrecognised: d.unrecognised, index: d.index, ask: d.ask };
     $('confirmRow').hidden = true;
     trace(2, rows.concat([['MISSING', d.ask.toUpperCase()]]), 2);
     island('ask', 'Need the ' + d.ask);
-    say(d.say, langCode());
+    failStreak = 0;
+    await say(d.say, langCode());
+    if (voiceMode) listen();
   } else if (d.status === 'confirm') {
-    pending = { entry: d.entry, confirm: true };
+    pending = { entries: d.entries, confirm: true };
     $('confirmRow').hidden = false;
     trace(3, rows);
     island('ask', 'Confirm to print');
-    say(d.say, 'en-IN');
+    failStreak = 0;
+    await say(d.say, 'en-IN');
+    if (voiceMode) listen();
   } else {
     pending = null;
     $('confirmRow').hidden = true;
     trace(1, rows, 1);
+    failStreak++;
     island('idle', 'Say it again', 2500);
-    say(d.say, langCode());
+    if (failStreak >= 2) bubble('Still not clear. Try short phrases, or type it in the box.', 'bot');
+    await say(d.say, langCode());
   }
 }
 
@@ -110,16 +147,16 @@ function show(d, raw) {
 function slipHtml(r) {
   return `<div class="t"><span>${esc(r.time)}</span><span>${esc(r.type.replace('_', ' '))}</span></div><div class="b">${esc(r.summary)}</div><div class="by">by ${esc(r.by)}</div>${r.flag ? `<div class="fl">${esc(r.flag)}</div>` : ''}`;
 }
-function printSlip(r) {
+function printSlip(r, delay) {
   $('paperEmpty').hidden = true;
   const prn = document.querySelector('.printer');
-  prn.classList.add('busy'); setTimeout(() => prn.classList.remove('busy'), 1700);
+  prn.classList.add('busy'); setTimeout(() => prn.classList.remove('busy'), 1700 + delay);
   const s = document.createElement('div');
   s.className = 'slip print';
+  s.style.animationDelay = delay + 'ms';
   s.innerHTML = slipHtml(r) + '<div class="code"></div><div class="tear">pull down to tear off</div>';
   $('paper').prepend(s);
-  gather(); // sand flies into the printer slot
-  // drag down to tear
+  gather();
   let y0 = null, dy = 0;
   s.addEventListener('pointerdown', (e) => { y0 = e.clientY; s.setPointerCapture(e.pointerId); s.style.animation = 'none'; s.style.clipPath = ''; });
   s.addEventListener('pointermove', (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); s.style.transform = `translateY(${dy}px) rotate(${dy / 40}deg)`; });
@@ -133,20 +170,21 @@ function printSlip(r) {
 }
 
 async function confirmSave() {
-  if (!pending || !pending.entry) return;
-  const r = await fetch('/api/entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entry: pending.entry, by: $('by').value }) });
-  if (r.ok) {
-    const rec2 = await r.json();
-    printSlip(rec2);
+  if (!pending || !pending.entries || busy) return;
+  busy = true; setBusy(true);
+  const d = await api('/api/entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: pending.entries, by: $('by').value }) });
+  busy = false; setBusy(false);
+  if (d && d.records) {
+    d.records.forEach((r, i) => printSlip(r, i * 1200));
     trace(4, null);
-    bubble('Printed. Tear it off when you are done.', 'bot');
+    bubble(d.records.length > 1 ? `Printed ${d.records.length} slips. Tear them off when done.` : 'Printed. Tear it off when you are done.', 'bot');
     island('saved', 'Printed', 2500);
     say('Saved.', 'en-IN');
-  } else {
+    pending = null; $('confirmRow').hidden = true;
+  } else if (d !== null) {
     bubble('Could not save. Please try again.', 'bot');
     island('idle', 'Not saved', 2500);
   }
-  pending = null; $('confirmRow').hidden = true;
 }
 function cancel() {
   pending = null; $('confirmRow').hidden = true;
@@ -154,42 +192,70 @@ function cancel() {
   trace(-1, null); island('idle', 'Cancelled', 1800);
 }
 
-$('send').onclick = () => { handleText($('typed').value); $('typed').value = ''; };
+// ---------- listening ----------
+const MIC_ERRORS = {
+  'not-allowed': 'The microphone is blocked. Allow it in the address bar, or type instead.',
+  'service-not-allowed': 'Speech recognition is not allowed here. Type instead.',
+  'audio-capture': 'No microphone found. Plug one in, or type instead.',
+  'network': 'Speech recognition needs internet. Type instead, it works offline.',
+  'no-speech': 'I heard nothing. Press the mic and try again.',
+  'language-not-supported': 'This language is not supported by your browser. Switch to English or type.',
+};
+function listen() {
+  if (!rec) { $('typed').focus(); return; }
+  if (listening) return;
+  speechSynthesis && speechSynthesis.cancel();
+  rec.lang = langCode(); rec.interimResults = false; rec.maxAlternatives = 3;
+  rec.onresult = (e) => {
+    // pick the alternative that parses best: the first one is usually right, so keep it simple
+    handleText(e.results[0][0].transcript, true);
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'aborted') return;
+    voiceMode = false;
+    bubble(MIC_ERRORS[e.error] || ('Mic problem (' + e.error + '). You can type instead.'), 'bot');
+    island('idle', e.error === 'no-speech' ? 'Heard nothing' : 'Mic problem', 3000);
+  };
+  rec.onend = () => { listening = false; $('mic').classList.remove('rec'); $('led').classList.remove('on'); if ($('island').dataset.s === 'listening') island('idle', 'Ready'); };
+  try {
+    listening = true; $('mic').classList.add('rec'); $('led').classList.add('on');
+    island('listening', 'Listening...');
+    rec.start();
+  } catch (e) { listening = false; $('mic').classList.remove('rec'); $('led').classList.remove('on'); }
+}
+$('send').onclick = () => { handleText($('typed').value, false); $('typed').value = ''; };
 $('typed').onkeydown = (e) => { if (e.key === 'Enter') $('send').click(); };
 $('yes').onclick = confirmSave;
 $('no').onclick = cancel;
 $('mic').onclick = () => {
-  if (!rec) { $('typed').focus(); return; }
+  if (!rec) { bubble('This browser has no speech recognition. Use Chrome or Edge, or type below.', 'bot'); $('typed').focus(); return; }
   if (listening) { rec.stop(); return; }
-  rec.lang = langCode(); rec.interimResults = false;
-  rec.onresult = (e) => handleText(e.results[0][0].transcript);
-  rec.onerror = (e) => { bubble('Mic problem (' + e.error + '). You can type instead.', 'bot'); island('idle', 'Mic problem', 2500); };
-  rec.onend = () => { listening = false; $('mic').classList.remove('rec'); $('led').classList.remove('on'); if ($('island').dataset.s === 'listening') island('idle', 'Ready'); };
-  listening = true; $('mic').classList.add('rec'); $('led').classList.add('on');
-  island('listening', 'Listening...');
-  rec.start();
+  listen();
 };
 
 // ---------- manager page ----------
-function tween(el, to, ms, fmt) {
-  if (reduce || to === 0) { el.textContent = fmt ? fmt(to) : to; return; }
+function tween(el, to, ms) {
+  if (reduce || to === 0) { el.textContent = to; return; }
   const t0 = performance.now();
-  (function f(t) { const k = Math.min(1, (t - t0) / ms); el.textContent = fmt ? fmt(to * k) : Math.round(to * k); if (k < 1) requestAnimationFrame(f); })(t0);
+  (function f(t) { const k = Math.min(1, (t - t0) / ms); el.textContent = Math.round(to * k); if (k < 1) requestAnimationFrame(f); })(t0);
 }
-
+let viewDate = '';
 async function refresh() {
-  const d = await (await fetch('/api/dashboard')).json();
+  const d = await api('/api/dashboard' + (viewDate ? '?date=' + viewDate : ''));
+  if (!d) return;
+  viewDate = d.isToday ? '' : d.date;
   $('dateLine').textContent = new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('limit').value = d.settings.fridgeLimit;
+  $('datePick').value = d.date;
+  $('pdf').href = '/api/report.pdf?date=' + d.date;
+  $('limit').value = d.settings.fridgeLimit; $('limitFz').value = d.settings.freezerLimit; $('limitCk').value = d.settings.cookLimit;
 
   const req = d.checklist.filter((c) => !c.optional);
   const doneReq = req.filter((c) => c.done).length;
-  const pct = req.length ? Math.round((doneReq / req.length) * 100) : 0;
-  $('gRing').style.setProperty('--p', pct);
+  $('gRing').style.setProperty('--p', req.length ? Math.round((doneReq / req.length) * 100) : 0);
   $('gTot').textContent = req.length;
   tween($('gNum'), doneReq, 700);
 
-  const fr = d.entries.filter((e) => e.type === 'fridge_temp').pop();
+  const fr = d.entries.filter((e) => e.type === 'fridge_temp' && e.fields.appliance !== 'Freezer').pop();
   const lim = d.settings.fridgeLimit, lo = -20, hi = 20;
   const pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
   $('tubeLimit').style.bottom = pos(lim) + '%';
@@ -201,23 +267,23 @@ async function refresh() {
   $('stamps').innerHTML = d.checklist.map((c, i) => {
     const cls = c.done ? 'done' : c.optional ? 'opt' : 'miss';
     const tag = c.done ? 'DONE' : c.optional ? 'OPTIONAL' : 'MISSED';
-    return `<li class="${cls}"><span>${esc(c.label)}</span><span class="st" style="animation-delay:${i * 150}ms">${tag}</span></li>`;
+    return `<li class="${cls}"><span>${esc(c.label)}</span><span class="st" style="animation-delay:${i * 120}ms">${tag}</span></li>`;
   }).join('');
 
-  const types = [['delivery', 'Deliveries'], ['fridge_temp', 'Fridge'], ['cleaning', 'Cleaning']];
   const total = Math.max(1, d.entries.length);
-  $('shares').innerHTML = types.map(([k, l]) => {
-    const n = d.entries.filter((e) => e.type === k).length;
-    return `<div class="share"><span>${l}</span><div class="trk"><i data-w="${Math.round((n / total) * 100)}"></i></div><span>${n}</span></div>`;
+  $('shares').innerHTML = d.checklist.map((c) => {
+    return `<div class="share"><span>${esc(c.label.split(' ')[0])}</span><div class="trk"><i data-w="${Math.round((c.count / total) * 100)}"></i></div><span>${c.count}</span></div>`;
   }).join('');
   setTimeout(() => document.querySelectorAll('.share i').forEach((i) => { i.style.width = i.dataset.w + '%'; }), 80);
 
   $('tickets').innerHTML = d.entries.length
     ? d.entries.slice().reverse().map((e, i) => `<div class="tk" style="animation-delay:${i * 110}ms"><div class="slip">${slipHtml(e)}<div class="code"></div></div></div>`).join('')
-    : '<p class="empty">Nothing on the rail yet. Confirmed slips hang here.</p>';
+    : '<p class="empty">Nothing on the rail for this day.</p>';
 }
+$('datePick').onchange = () => { viewDate = $('datePick').value; refresh(); };
 $('saveLimit').onclick = async () => {
-  await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fridgeLimit: $('limit').value }) });
+  const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fridgeLimit: $('limit').value, freezerLimit: $('limitFz').value, cookLimit: $('limitCk').value }) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); island('idle', e.error || 'Not saved', 3000); }
   refresh();
 };
 
@@ -271,7 +337,7 @@ function gather() { gatherUntil = performance.now() + 1700; }
         if (d2 < 16000) { const d = Math.sqrt(d2) || 1, f = (1 - d2 / 16000) * 3; p.x += dx / d * f; p.y += dy / d * f; }
         if (p.x < -5) p.x = W + 5; if (p.x > W + 5) p.x = -5; if (p.y < -5) p.y = H + 5; if (p.y > H + 5) p.y = -5;
       }
-      ctx.fillStyle = p.c ? 'rgba(255,243,220,.85)' : 'rgba(27,15,43,.55)';
+      ctx.fillStyle = p.c ? 'rgba(192,86,26,.55)' : 'rgba(28,33,37,.35)';
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.28); ctx.fill();
     }
     requestAnimationFrame(loop);

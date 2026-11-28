@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ff5d8f">
+<meta name="theme-color" content="#e8eaec">
 <title>Kitchen records by voice</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -31,17 +31,17 @@
 <!-- LOG -->
 <section class="page" id="p-log">
   <div class="sun" aria-hidden="true"><span></span></div>
-  <h1 class="mega"><span class="ln">Say it.</span><span class="ln ink">It's on the</span><span class="ln">record.</span></h1>
+  <h1 class="mega"><span class="ln">Say it once.</span><span class="ln ink">It is on the</span><span class="ln">record.</span></h1>
   <p class="lede">Cook speaks. Hindi, Hinglish or English. We write the slip, read it back, and print it once it's right.</p>
 
   <div class="floor">
     <div class="intercom">
       <div class="ic-top"><b>INTERCOM</b><span class="led" id="led"></span></div>
       <div class="chat" id="chat" aria-live="polite">
-        <div class="msg bot">Press the big button and say what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
+        <div class="msg bot">Press the mic and say what happened. Try: <em>"milk 10 packets aaya, fridge 3 degree"</em></div>
       </div>
       <div class="confirm" id="confirmRow" hidden>
-        <button id="yes" class="btn mint">Yes, print it</button>
+        <button id="yes" class="btn mint">Yes, save it</button>
         <button id="no" class="btn ghost">No, cancel</button>
       </div>
       <div class="controls">
@@ -93,8 +93,11 @@
   <div class="shares" id="shares"></div>
 
   <div class="bar">
-    <label>Fridge limit <input id="limit" type="number" step="1"> &deg;C</label>
-    <button id="saveLimit" class="btn ghost">Save limit</button>
+    <label>Date <input id="datePick" type="date"></label>
+    <label>Fridge max <input id="limit" type="number" step="1"> &deg;C</label>
+    <label>Freezer max <input id="limitFz" type="number" step="1"> &deg;C</label>
+    <label>Cooked min <input id="limitCk" type="number" step="1"> &deg;C</label>
+    <button id="saveLimit" class="btn ghost">Save limits</button>
     <a id="pdf" class="btn ink" href="/api/report.pdf">Download daily PDF</a>
   </div>
 

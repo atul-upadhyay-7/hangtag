@@ -1,128 +1,153 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { parseUtterance, fillMissing, missingFields, readBack, flagFor, QUESTIONS, DAILY_CHECKS } = require('./parser');
-const { buildPdf } = require('./pdf');
+const P = require('./parser');
+const { dailyReport } = require('./pdf');
 const config = require('./config');
 
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'logs.json');
 const PUBLIC = path.join(__dirname, 'public');
+const TZ = process.env.TZ || 'Asia/Kolkata';
+const DEFAULTS = { fridgeLimit: 5, freezerLimit: -18, cookLimit: 75 };
+
+const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
+const timeFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const today = () => dateFmt.format(new Date());
+const nowTime = () => timeFmt.format(new Date());
+const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
 
 function load() {
-  try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) { return { settings: { fridgeLimit: 5 }, entries: [] }; }
+  try {
+    const db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    db.settings = { ...DEFAULTS, ...(db.settings || {}) };
+    db.entries = Array.isArray(db.entries) ? db.entries : [];
+    return db;
+  } catch (e) { return { settings: { ...DEFAULTS }, entries: [] }; }
 }
 function save(db) {
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DATA_FILE); // atomic, so a crash never leaves a half-written file
 }
-function today() { return new Date().toISOString().slice(0, 10); }
 function send(res, code, body, type) {
-  res.writeHead(code, { 'Content-Type': type || 'application/json' });
+  res.writeHead(code, { 'Content-Type': type || 'application/json', 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 function readBody(req) {
   return new Promise((resolve) => {
     let b = '';
-    req.on('data', (c) => { b += c; if (b.length > 1e5) req.destroy(); });
+    req.on('data', (c) => { b += c; if (b.length > 2e5) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch (e) { resolve({}); } });
+    req.on('error', () => resolve({}));
   });
 }
 
-// Build a response for the UI: what we understood, what is missing, what to read back.
-function describe(entry, lang) {
-  const missing = missingFields(entry);
-  if (!entry.type) {
-    return { entry, status: 'unknown', say: lang === 'hi' ? 'समझ नहीं आया, फिर से बोलिए।' : 'Sorry, I did not catch that. Please say it again.' };
+// Describe a parse for the UI: what we understood, what is missing, what to read back.
+function describe(state, lang) {
+  const { entries, unrecognised } = state;
+  const hi = lang === 'hi';
+  if (!entries.length) {
+    return { entries, status: 'unknown', say: hi ? 'समझ नहीं आया। फिर से बोलिए, जैसे: दूध दस पैकेट आया, फ्रिज तीन डिग्री।' : 'Sorry, I did not catch that. Try: "milk 10 packets came, fridge 3 degrees".' };
   }
-  if (missing.length) {
-    const q = QUESTIONS[missing[0]];
-    return { entry, status: 'missing', ask: missing[0], say: lang === 'hi' ? q.hi : q.en };
+  for (let i = 0; i < entries.length; i++) {
+    const miss = P.missingFields(entries[i]);
+    if (miss.length) return { entries, unrecognised, status: 'missing', index: i, ask: miss[0], say: P.questionFor(entries[i], miss[0], lang) };
   }
-  return { entry, status: 'confirm', say: readBack(entry) + ' Is this correct?' };
+  const lines = entries.map((e, i) => (entries.length > 1 ? `${i + 1}. ` : '') + P.readBack(e));
+  let say = (entries.length > 1 ? `I have ${entries.length} records. ` : '') + lines.join(' ') + ' Is this correct?';
+  if (unrecognised && unrecognised.length) say += ` Not recorded, I did not understand: ${unrecognised.map((u) => `"${u}"`).join(', ')}.`;
+  return { entries, unrecognised, status: 'confirm', say };
 }
 
 function checklist(db, date) {
   const todays = db.entries.filter((e) => e.date === date);
-  return DAILY_CHECKS.map((c) => {
+  return P.DAILY_CHECKS.map((c) => {
     const done = todays.filter((e) => e.type === c.type);
-    return { label: c.label, optional: !!c.optional, done: done.length > 0, count: done.length };
+    return { type: c.type, label: c.label, optional: !!c.optional, done: done.length > 0, count: done.length };
   });
 }
-
-function reportLines(db, date) {
-  const lines = [];
-  lines.push(`Date: ${date}`);
-  lines.push(`Fridge limit set by manager: ${db.settings.fridgeLimit} C`);
-  lines.push('Note: this is a record keeping aid. It does not certify food safety.');
-  lines.push('');
-  lines.push('Daily checks');
-  checklist(db, date).forEach((c) => lines.push(`  [${c.done ? 'DONE  ' : 'MISSED'}] ${c.label}${c.optional && !c.done ? ' (optional)' : ''}`));
-  lines.push('');
-  lines.push('Records');
-  const es = db.entries.filter((e) => e.date === date);
-  if (!es.length) lines.push('  No records today.');
-  es.forEach((e) => lines.push(`  ${e.time}  ${readBack(e)}  by ${e.by}${e.flag ? '  FLAG: ' + e.flag : ''}`));
-  return lines;
-}
+const withSummary = (e) => ({ ...e, summary: P.readBack(e) });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
     if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, config);
+
     if (req.method === 'POST' && url.pathname === '/api/parse') {
       const { text, lang, pending } = await readBody(req);
-      if (pending && pending.entry && pending.ask) {
-        const entry = fillMissing(pending.entry, pending.ask, text);
-        return send(res, 200, describe(entry, lang));
+      const clean = String(text || '').slice(0, 500);
+      if (pending && Array.isArray(pending.entries) && Number.isInteger(pending.index) && pending.entries[pending.index] && pending.ask) {
+        const entries = pending.entries.slice(0, 10);
+        P.fillMissing(entries[pending.index], pending.ask, clean);
+        return send(res, 200, describe({ entries, unrecognised: pending.unrecognised || [] }, lang));
       }
-      return send(res, 200, describe(parseUtterance(text), lang));
+      return send(res, 200, describe(P.parseUtterance(clean), lang));
     }
+
     if (req.method === 'POST' && url.pathname === '/api/entries') {
-      const { entry, by } = await readBody(req);
-      if (!entry || !entry.type || missingFields(entry).length) return send(res, 400, { error: 'Entry incomplete' });
+      const { entries, by } = await readBody(req);
+      if (!Array.isArray(entries) || !entries.length || entries.length > 10) return send(res, 400, { error: 'No records' });
       const db = load();
-      const now = new Date();
-      const rec = {
-        id: Date.now().toString(36), date: today(), time: now.toTimeString().slice(0, 5),
-        type: entry.type, fields: entry.fields, raw: entry.raw || '', by: String(by || 'Cook').slice(0, 40),
-        flag: flagFor(entry, db.settings),
-      };
-      db.entries.push(rec);
+      const recs = [];
+      for (const e of entries) {
+        if (!e || !P.LABELS[e.type] || !e.fields || P.missingFields(e).length) return send(res, 400, { error: 'Record incomplete' });
+        const fields = {};
+        Object.entries(e.fields).slice(0, 8).forEach(([k, v]) => { fields[String(k).slice(0, 20)] = typeof v === 'number' ? v : String(v).slice(0, 60); });
+        const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: today(), time: nowTime(), type: e.type, fields, raw: String(e.raw || '').slice(0, 200), by: String(by || 'Cook').slice(0, 40) };
+        rec.flag = P.flagFor(rec, db.settings);
+        recs.push(rec);
+      }
+      db.entries.push(...recs);
       save(db);
-      return send(res, 200, { ...rec, summary: readBack(rec) });
+      return send(res, 200, { records: recs.map(withSummary) });
     }
+
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
       const db = load();
-      const date = url.searchParams.get('date') || today();
-      return send(res, 200, {
-        date, settings: db.settings, checklist: checklist(db, date),
-        entries: db.entries.filter((e) => e.date === date).map((e) => ({ ...e, summary: readBack(e) })),
-      });
+      const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
+      return send(res, 200, { date, isToday: date === today(), settings: db.settings, checklist: checklist(db, date), entries: db.entries.filter((e) => e.date === date).map(withSummary) });
     }
+
     if (req.method === 'POST' && url.pathname === '/api/settings') {
-      const { fridgeLimit } = await readBody(req);
-      const n = Number(fridgeLimit);
-      if (!Number.isFinite(n) || n < -30 || n > 30) return send(res, 400, { error: 'Invalid limit' });
+      const body = await readBody(req);
       const db = load();
-      db.settings.fridgeLimit = n;
+      const rules = { fridgeLimit: [-30, 30], freezerLimit: [-40, 0], cookLimit: [30, 120] };
+      for (const [k, [lo, hi]] of Object.entries(rules)) {
+        if (body[k] === undefined) continue;
+        const n = Number(body[k]);
+        if (!Number.isFinite(n) || n < lo || n > hi) return send(res, 400, { error: `${k} must be between ${lo} and ${hi}` });
+        db.settings[k] = n;
+      }
       save(db);
       return send(res, 200, db.settings);
     }
+
     if (req.method === 'GET' && url.pathname === '/api/report.pdf') {
       const db = load();
-      const date = url.searchParams.get('date') || today();
-      const pdf = buildPdf(`${config.NAME} - Daily Record`, reportLines(db, date));
+      const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
+      const s = db.settings;
+      const pdf = dailyReport({
+        title: config.NAME, date,
+        limits: [`Fridge limit: ${s.fridgeLimit} C   Freezer limit: ${s.freezerLimit} C   Cooked food minimum: ${s.cookLimit} C`, 'Limits are set by the manager of this kitchen. They are not official limits.'],
+        checks: checklist(db, date),
+        records: db.entries.filter((e) => e.date === date).map((e) => ({ time: e.time, check: P.LABELS[e.type], detail: P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), by: e.by, flag: e.flag })),
+        disclaimer: 'This record is a record keeping aid made from what staff reported. It does not certify food safety and is not approved or endorsed by FSSAI.',
+      });
       res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="daily-record-${date}.pdf"` });
       return res.end(pdf);
     }
+
     // static files
-    let p = url.pathname === '/' ? '/index.html' : url.pathname;
+    const p = url.pathname === '/' ? '/index.html' : url.pathname;
     const file = path.join(PUBLIC, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
-    if (!file.startsWith(PUBLIC) || !fs.existsSync(file)) return send(res, 404, 'Not found', 'text/plain');
-    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
     return send(res, 200, fs.readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
+    console.error(e);
     return send(res, 500, { error: 'Server error' });
   }
 });
