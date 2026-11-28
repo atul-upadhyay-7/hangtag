@@ -280,12 +280,13 @@ async function refresh(newIds) {
   if (!d) return;
   viewDate = d.isToday ? '' : d.date; isToday = d.isToday; entriesToday = d.entries;
   $('dateLine').textContent = new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-  $('datePick').value = d.date; $('pdf').href = '/api/report.pdf?date=' + d.date;
+  $('datePick').value = d.date; $('pdf').href = '/api/report.pdf?date=' + d.date; $('csv').href = '/api/report.csv?date=' + d.date;
   $('dueFr').value = d.settings.dueFridge; $('dueHw').value = d.settings.dueHandwash; $('dueCl').value = d.settings.dueCleaning;
   $('limit').value = d.settings.fridgeLimit; $('limitFz').value = d.settings.freezerLimit; $('limitCk').value = d.settings.cookLimit;
   const req = d.checklist.filter((c) => !c.optional), done = req.filter((c) => c.done).length;
   $('gTot').textContent = req.length; tween($('gNum'), done, 900);
-  $('tiles').innerHTML = d.checklist.map((c) => `<li class="${c.done ? 'done' : c.optional ? 'opt' : c.overdue ? 'todo late' : 'todo'}" data-t="${c.type}"><span class="nm">${esc(c.label)}</span><span class="st">${c.done ? 'Done · ' + c.count : c.optional ? 'Optional' : c.overdue ? 'Late · was ' + c.due : 'To do · by ' + (c.due || '') }</span></li>`).join('');
+  const flagN = (t) => d.entries.filter((e) => e.type === t && e.flag).length;
+  $('tiles').innerHTML = d.checklist.map((c) => `<li class="${c.done ? (flagN(c.type) ? 'done flagged' : 'done') : c.optional ? 'opt' : c.overdue ? 'todo late' : 'todo'}" data-t="${c.type}"><span class="nm">${esc(c.label)}</span><span class="st">${c.done ? 'Done · ' + c.count + (flagN(c.type) ? ' · ' + flagN(c.type) + ' flagged' : '') : c.optional ? 'Optional' : c.overdue ? 'Late · was ' + c.due : 'To do · by ' + (c.due || '') }</span></li>`).join('');
   document.querySelectorAll('#tiles li').forEach((li) => { li.onclick = () => { if (!d.isToday) return toast('Switch the date to today to log'); document.getElementById('station').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); setTimeout(() => quickLog(li.dataset.t), reduce ? 0 : 650); }; });
   document.querySelectorAll('#quick button').forEach((b) => b.classList.toggle('done', !!(d.checklist.find((c) => c.type === b.dataset.t) || {}).done));
   d.checklist.forEach((c) => { lastDone[c.type] = c.done; });
@@ -295,6 +296,7 @@ async function refresh(newIds) {
   const lo = -20, hi = 20, pos = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
   $('rLimit').style.left = pos(d.settings.fridgeLimit) + '%';
   $('tubeVal').textContent = fr ? fr.fields.temperature + '\u00b0C' : '\u2014';
+  $('tubeNote').textContent = fr && fr.fields.temperature > d.settings.fridgeLimit ? 'fridge, over the ' + d.settings.fridgeLimit + ' limit' : 'fridge';
   const target = fr ? pos(fr.fields.temperature) : 50;
   $('rMark').style.opacity = fr ? 1 : 0.25;
   gsap && !reduce ? gsap.to('#rMark', { left: target + '%', duration: 1.2, ease: 'elastic.out(1,.55)' }) : ($('rMark').style.left = target + '%');

@@ -356,7 +356,7 @@ function flagFor(entry, settings) {
   if (entry.type === 'fridge_temp' && typeof f.temperature === 'number') {
     const freezer = f.appliance === 'Freezer';
     const limit = freezer ? (typeof s.freezerLimit === 'number' ? s.freezerLimit : -18) : (typeof s.fridgeLimit === 'number' ? s.fridgeLimit : 5);
-    if (f.temperature > limit) return `Above your set limit of ${limit} C`;
+    if (f.temperature > limit) return `Above your set limit of ${limit} C. Out of limit. Check the door, then record again.`;
   }
   if (entry.type === 'cooking_temp' && typeof f.temperature === 'number') {
     const limit = typeof s.cookLimit === 'number' ? s.cookLimit : 75;

@@ -86,10 +86,11 @@
       <div class="rep-l">
         <p class="eyebrow"><span id="dateLine"></span></p>
         <div class="big"><b id="gNum">0</b><i>/</i><b id="gTot">3</b></div>
+        <p class="fine" style="margin:6px 0 20px">Required checks done</p>
         
         <div class="ruler-w">
           <div class="ruler" id="ruler"><u id="rLimit"></u><i id="rMark"></i></div>
-          <div class="r-read"><b id="tubeVal">&mdash;</b><span>fridge</span></div>
+          <div class="r-read"><b id="tubeVal">&mdash;</b><span id="tubeNote">fridge</span></div>
         </div>
         <details class="more"><summary>Limits</summary><div class="settings">
           <label>Date<input id="datePick" type="date"></label>
@@ -100,7 +101,7 @@
           <label>Hand wash by<input id="dueHw" type="time"></label>
           <label>Cleaning by<input id="dueCl" type="time"></label>
         </div></details>
-        <div class="row2"><button class="go ghost" id="saveLimit" type="button">Save</button><a class="go" id="pdf" href="/api/report.pdf">PDF</a><button class="go ghost" id="wa" type="button">WhatsApp</button><button class="go ghost" id="alerts" type="button">Alerts</button></div>
+        <div class="row2"><button class="go ghost" id="saveLimit" type="button">Save</button><a class="go" id="pdf" href="/api/report.pdf">PDF</a><a class="go ghost" id="csv" href="/api/report.csv">CSV</a><button class="go ghost" id="wa" type="button">WhatsApp</button><button class="go ghost" id="alerts" type="button">Alerts</button></div>
         <p class="fine" id="alertNote"></p>
         
       </div>

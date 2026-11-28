@@ -185,6 +185,16 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, s);
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/report.csv') {
+      const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
+      const entries = await store.entries(kitchen.id, date);
+      const cell = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+      const rows = [['Date', 'Time', 'Check', 'Detail', 'Recorded by', 'Flag'].map(cell).join(',')];
+      entries.forEach((e) => rows.push([e.date, e.time, P.LABELS[e.type], P.readBack(e).replace(/^[^:]*: ?/, '') || P.readBack(e), e.by, e.flag || ''].map(cell).join(',')));
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="daily-record-${date}.csv"`, 'Cache-Control': 'no-store' });
+      return res.end('\ufeff' + rows.join('\r\n') + '\r\n');
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/report.pdf') {
       const date = validDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today();
       const s = kitchen.settings;

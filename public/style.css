@@ -176,3 +176,5 @@ body.skip #replay{display:inline-block}
 .list li.late .st{color:var(--amber)}.list li.late .nm{text-decoration:underline;text-decoration-color:var(--amber);text-decoration-thickness:3px;text-underline-offset:6px}
 .quick button{margin:0}
 #alertNote:empty{display:none}
+
+#tiles li.flagged .st{color:var(--amber)}

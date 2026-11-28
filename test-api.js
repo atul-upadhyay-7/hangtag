@@ -55,7 +55,8 @@ server.listen(0, async () => {
     // freezer + flag
     let fz = (await call('POST', '/api/parse', { text: 'freezer minus 10 degree', lang: 'en' })).json();
     s = (await call('POST', '/api/entries', { entries: fz.entries, by: 'Ravi' })).json();
-    ok(s.records[0].flag && /Above/.test(s.records[0].flag), 'freezer flag');
+    ok(s.records[0].flag && /Above/.test(s.records[0].flag) && /Check the door, then record again/.test(s.records[0].flag), 'freezer flag with action line');
+    const cv = await call('GET', '/api/report.csv'); ok(cv.status === 200 && /text\/csv/.test(cv.type) && /Flag/.test(cv.buf.toString()), 'csv export: ' + cv.status);
     // dashboard
     let d = (await call('GET', '/api/dashboard')).json();
     ok(d.entries.length === 4 && d.checklist.find((c) => c.type === 'fridge_temp').done && !d.checklist.find((c) => c.type === 'handwash').done, 'dashboard');
