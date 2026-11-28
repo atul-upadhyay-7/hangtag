@@ -313,7 +313,7 @@ function showReminders(list) {
   box.hidden = !list.length;
   box.innerHTML = list.map((c) => `<button data-t="${c.type}" type="button">${esc(c.label)} is late<b>was ${esc(c.due)}</b></button>`).join('');
   box.querySelectorAll('button').forEach((b) => { b.onclick = () => quickLog(b.dataset.t); });
-  document.title = (list.length ? '(' + list.length + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
+  document.title = $('brandName').textContent || document.title;
   if (window.Notification && Notification.permission === 'granted') list.forEach((c) => { if (!notified.has(c.type)) { notified.add(c.type); try { new Notification(c.label + ' is late', { body: 'It was due at ' + c.due + '.' }); } catch (e) { /* some browsers need a service worker */ } } });
 }
 function alertState() {
@@ -360,7 +360,7 @@ async function boot() {
   try { me = (await (await fetch('/api/me')).json()).kitchen; } catch (e) { /* offline */ }
   if (me) await enter(me); else { showAuth(''); authMode(false); }
 }
-fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME + ' | ' + c.TAGLINE.toLowerCase(); }).catch(() => {});
+fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME; }).catch(() => {});
 setState('idle', 'Tap to speak');
 firstRefresh = ensureFonts().then(boot);
 firstRefresh.then(revealOnScroll);
