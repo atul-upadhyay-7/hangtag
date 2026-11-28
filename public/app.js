@@ -337,7 +337,7 @@ function gather() { gatherUntil = performance.now() + 1700; }
         if (d2 < 16000) { const d = Math.sqrt(d2) || 1, f = (1 - d2 / 16000) * 3; p.x += dx / d * f; p.y += dy / d * f; }
         if (p.x < -5) p.x = W + 5; if (p.x > W + 5) p.x = -5; if (p.y < -5) p.y = H + 5; if (p.y > H + 5) p.y = -5;
       }
-      ctx.fillStyle = p.c ? 'rgba(192,86,26,.55)' : 'rgba(28,33,37,.35)';
+      ctx.fillStyle = p.c ? 'rgba(255,122,70,.75)' : 'rgba(242,237,228,.35)';
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.28); ctx.fill();
     }
     requestAnimationFrame(loop);
@@ -360,3 +360,5 @@ if (fine && !reduce) {
 
 fetch('/api/config').then((r) => r.json()).then((c) => { $('brandName').textContent = c.NAME; document.title = c.NAME + ' | ' + c.TAGLINE.toLowerCase(); });
 route();
+
+addEventListener('pointermove',(e)=>{document.body.style.setProperty('--mx',e.clientX+'px');document.body.style.setProperty('--my',e.clientY+'px');});
