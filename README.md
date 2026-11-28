@@ -59,3 +59,7 @@ GSAP (standard no-charge licence), Three.js (MIT), Bricolage Grotesque, Instrume
 - The parser knows a fixed set of common items and areas.
 - One login per kitchen. No staff roles, no audit trail against tampering, no password reset.
 - Reminders and the WhatsApp button need a person and an open page. There is no automatic message.
+
+## License
+
+MIT. See `LICENSE`. The bundled GSAP and three.js files keep their own licences.
