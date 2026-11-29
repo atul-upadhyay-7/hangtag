@@ -40,3 +40,4 @@ ok(!flagFor({ type: 'fridge_temp', fields: { temperature: -19, appliance: 'Freez
 ok(flagFor({ type: 'cooking_temp', fields: { temperature: 60, item: 'Chicken' } }, {}), 'cook low');
 ok(readBack(e).includes('Milk'), 'readback');
 console.log('parser tests ok:', n);
+{ const r = P('fridge 3 degree hath dhoye milk 10 packets aaya'); const t = r.entries.map((e) => e.type).join(','); if (t !== 'fridge_temp,handwash,delivery') { console.log('FAIL no-comma split', t); process.exit(1); } console.log('no-comma split ok'); }

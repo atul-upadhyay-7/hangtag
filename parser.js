@@ -258,7 +258,24 @@ function parseUtterance(text) {
     if (t === ',' || SPLIT_WORDS.has(t)) { if (clauses[clauses.length - 1].length) clauses.push([]); } else clauses[clauses.length - 1].push(t);
   });
   const entries = [], unrecognised = [];
+  // speech often has no commas: "fridge 3 degree hath dhoye" is two records. Split a clause where a finished
+  // record (it has a number) is followed by words that make a different record.
+  const pieces = [];
   clauses.filter((c) => c.length).forEach((c) => {
+    let rest = c, guard = 0;
+    while (rest.length > 2 && guard++ < 6) {
+      let cut = -1;
+      for (let i = 1; i < rest.length; i++) {
+        const a = rest.slice(0, i), b = rest.slice(i);
+        const ea = parseClause(a, a.join(' ')), eb = parseClause(b, b.join(' '));
+        if (ea.type && eb.type && ea.type !== eb.type && !(ea.type === 'delivery' && eb.type === 'discard') && !missingFields(ea).length && (findNumbers(a).length || !(REQUIRED[ea.type] || []).length)) { cut = i; break; }
+      }
+      if (cut < 0) break;
+      pieces.push(rest.slice(0, cut)); rest = rest.slice(cut);
+    }
+    pieces.push(rest);
+  });
+  pieces.forEach((c) => {
     const e = parseClause(c, c.join(' '));
     if (e.type) entries.push(e); else unrecognised.push(c.join(' '));
   });
