@@ -2,7 +2,7 @@
 
 Kitchen records by voice, for small restaurants, hotels and caterers in India.
 
-A cook says what happened in Hindi, Hinglish or English, for example "milk 10 packets aaya, fridge 3 degree". The app turns it into records, asks only for what is missing, reads the numbers back, and saves once the cook says yes. Each saved record hangs as a paper ticket on a 3D rail. The manager sees which daily checks are done and downloads the day as a PDF.
+A cook says what happened in Hindi, Hinglish or English, for example "milk 10 packets aaya, fridge 3 degree". The app turns it into records, asks only for what is missing, reads the numbers back, and saves once the cook says yes. Each saved record hangs as a paper ticket on a 3D rail. The manager sees which daily checks are done and downloads the day as a PDF or CSV and sees the last 7 days.
 
 It is a record keeping aid. It does not certify food safety and is not approved by FSSAI.
 
@@ -40,7 +40,7 @@ The 3D rail caps the pixel ratio (1.5 on phones, 1.75 on desktop), uses a smalle
 
 ## Hosting note
 
-The demo runs on a free Render web service. It sleeps after 15 minutes without traffic (the first load then takes about a minute) and its disk resets on restart, so saved records are lost then. A paid plan with a disk, or any Docker host with a volume, keeps them.
+The demo runs on a free Render web service. It sleeps after 15 minutes without traffic, so the first load can take up to a minute. Its own disk resets on restart, so the demo keeps kitchens and records in a free Postgres database (set `DATABASE_URL`). Without `DATABASE_URL` the app uses a JSON file, which needs a volume on any Docker host to survive restarts.
 
 ## Test
 
